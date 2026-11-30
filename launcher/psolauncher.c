@@ -12,7 +12,7 @@
  * them: without the reviewer's signature ("sig2" in the file list) nothing is downloaded and no launcher update is taken.
  * Settings show who approves and the key's fingerprint. A launcher update is checked for as soon as the signed list is in,
  * and if an antivirus removes the new launcher right after the swap, the old one is put back so the player keeps a launcher. */
-#define PSO_BUILD 31          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 32          /* launcher build number (the self-update compares it) */
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -2232,6 +2232,10 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
 #endif
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.lpszClassName = L"UE4PSOLauncher";
+    {   /* build 32: after a launcher update Windows keeps showing the old launcher's icon for this file (it remembers icons by path) - tell it to look again */
+        wchar_t me[MAX_PATH];
+        if (wcsstr(GetCommandLineW(), L"--updated") && GetModuleFileNameW(NULL, me, MAX_PATH)) {
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, me, NULL); SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL); } }
     wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.hIcon = LoadIcon(hi, MAKEINTRESOURCEW(1));
     if (!wc.hIcon) wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassW(&wc);
