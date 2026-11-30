@@ -12,7 +12,7 @@
  * them: without the reviewer's signature ("sig2" in the file list) nothing is downloaded and no launcher update is taken.
  * Settings show who approves and the key's fingerprint. A launcher update is checked for as soon as the signed list is in,
  * and if an antivirus removes the new launcher right after the swap, the old one is put back so the player keeps a launcher. */
-#define PSO_BUILD 30          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 31          /* launcher build number (the self-update compares it) */
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -899,8 +899,10 @@ static void draw_img(void *G, void *img, int x, int y, int w, int h) {   /* cove
     if (cw > (int)iw) cw = iw; if (ch > (int)ih) ch = ih;
     GdipDrawImageRectRectI(G, img, x, y, w, h, (iw - cw) / 2, (ih - ch) / 2, cw, ch, 2, NULL, NULL, NULL);
 }
+static int g_rr_max = 4;            /* build 31: no pills, corners are nearly square */
 static void *rr_path(int x, int y, int w, int h, int r) {
     void *p; GdipCreatePath(0, &p);
+    if (r > g_rr_max) r = g_rr_max;
     if (r < 1) r = 1; int d = r * 2;
     GdipAddPathArcI(p, x, y, d, d, 180, 90);
     GdipAddPathArcI(p, x + w - d - 1, y, d, d, 270, 90);
@@ -959,12 +961,12 @@ static void make_fonts(void) {
 }
 
 /* ------------------------------------------------------------ look */
-#define C_BG    RGB(6, 20, 14)
+#define C_BG    RGB(0, 0, 0)
 #define C_TEXT  RGB(228, 228, 231)
-#define C_DIM   RGB(176, 198, 184)
-#define C_LBL   RGB(226, 190, 110)
+#define C_DIM   RGB(168, 168, 174)
+#define C_LBL   RGB(128, 128, 136)
 #define C_GREEN RGB(120, 226, 140)
-#define C_RED   RGB(248, 113, 113)
+#define C_RED   RGB(255, 59, 59)
 #define C_BLUE  RGB(96, 165, 250)
 
 static void text(HDC dc, HFONT f, COLORREF c, int x, int y, int w, int h, const wchar_t *s, UINT fl) {
@@ -1008,7 +1010,7 @@ static Layout L;
 static void layout_wh(int cw, int ch);
 static void calc_layout(HWND h) { RECT rc; GetClientRect(h, &rc); layout_wh(rc.right, rc.bottom); }
 static void layout_wh(int cw, int ch) {
-    L.W = cw; L.H = ch; L.M = S(20); L.tb = S(58);
+    L.W = cw; L.H = ch; L.M = S(20); L.tb = S(58); g_rr_max = S(4);
     int heroH = (L.W - 2 * L.M) * 10 / 38;                         /* wide banner */
     int maxH = L.H - L.tb - S(14) - S(88) - S(14) - S(200) - L.M;   /* leave room for the cards */
     if (heroH > maxH) heroH = maxH; if (heroH > S(380)) heroH = S(380); if (heroH < S(160)) heroH = S(160);
@@ -1065,7 +1067,7 @@ static double intro_t(void) { return g_shot_t >= 0 ? g_shot_t : g_intro_on ? now
 static float ease(double p) { if (p <= 0) return 0; if (p >= 1) return 1; double q = 1 - p; return (float)(1 - q * q * q * q); }
 static float seg(double t, double start, double dur) { return ease((t - start) / dur); }
 
-typedef struct { float bx, by, x, y, sp, sz, ph; } Dot;     /* build 29 Christmas: the dots are snowflakes */
+typedef struct { float bx, by, x, y, sp, sz, ph; } Dot;     /* not drawn since build 31 */
 static Dot *g_dots; static int g_ndots; static float g_wave;
 static POINT g_mouse = { -10000, -10000 }; static int g_mouse_in;
 static float frnd(void) { static uint32_t z = 2463534242u; z ^= z << 13; z ^= z >> 17; z ^= z << 5; return (float)(z & 0xFFFFFF) / 16777216.0f; }
@@ -1118,55 +1120,6 @@ static void glow_px(uint32_t *px, int W, int H, float cx, float cy, float R, flo
         if (d >= 1) continue; float f = 1 - d; int v = (int)(peak * f * f + 0.5f); if (v > 0) px_add(px + (size_t)y * W + x, v); }
 }
 
-/* ---- Christmas live effects (build 30): all written straight into the frame's pixels, like the snow */
-#include "lights.h"
-static void glow_rgb(uint32_t *px, int W, int H, const RECT *clip, float cx, float cy, float R, float pr, float pg, float pb) {
-    if (!px || R < 1.5f) return;
-    int x0 = (int)(cx - R), x1 = (int)(cx + R) + 1, y0 = (int)(cy - R), y1 = (int)(cy + R) + 1;
-    int cl = clip ? clip->left : 0, ct = clip ? clip->top : 0, cr = clip ? clip->right : W, cb = clip ? clip->bottom : H;
-    if (cl < 0) cl = 0; if (ct < 0) ct = 0; if (cr > W) cr = W; if (cb > H) cb = H;
-    if (x0 < cl) x0 = cl; if (y0 < ct) y0 = ct; if (x1 > cr) x1 = cr; if (y1 > cb) y1 = cb;
-    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy) / R;
-        if (d >= 1) continue; float f = (1 - d) * (1 - d); uint32_t *q = px + (size_t)y * W + x, c = *q;
-        int b = (int)(c & 255) + (int)(pb * f), g = (int)((c >> 8) & 255) + (int)(pg * f), r = (int)((c >> 16) & 255) + (int)(pr * f);
-        if (b > 255) b = 255; if (g > 255) g = 255; if (r > 255) r = 255;
-        *q = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b; }
-}
-static uint32_t fx_hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
-static void fx_px(uint32_t *px, int W, int H) {
-    RECT hr = L.hero; int hw = hr.right - hr.left, hh = hr.bottom - hr.top; if (hw <= 0 || hh <= 0) return;
-    double now = g_motion ? now_s() : 3.3;
-    float sx = (float)hw / 3400.0f, sy = (float)hh / 1000.0f, sc = sx > sy ? sx : sy, ox = hr.left + ((float)hw - 3400.0f * sc) / 2, oy = hr.top + ((float)hh - 1000.0f * sc) / 2;
-    RECT clip = { hr.left + S(3), hr.top + S(3), hr.right - S(3), hr.bottom - S(3) };
-    static const float col[5][3] = { { 255, 60, 60 }, { 255, 200, 70 }, { 70, 160, 255 }, { 255, 110, 210 }, { 90, 240, 130 } };
-    int nb = (int)(sizeof HERO_BULBS / sizeof HERO_BULBS[0]);
-    for (int i = 0; i < nb; i++) {                                      /* the garland: every bulb breathes at its own pace, and a wave of light runs along it */
-        float tw = 0.5f + 0.5f * sinf((float)now * (1.6f + 0.9f * (float)(fx_hash((uint32_t)i) & 255) / 255.0f) + (float)i * 1.9f);
-        float run = 0.5f + 0.5f * sinf((float)now * 2.4f - (float)i * 0.42f);
-        float k = 0.30f + 0.45f * tw + 0.45f * run * run * run; const float *c = col[HERO_BULBS[i][2] % 5];
-        glow_rgb(px, W, H, &clip, ox + HERO_BULBS[i][0] * sc, oy + HERO_BULBS[i][1] * sc, (float)S(9) * (0.8f + 0.5f * k), c[0] * 0.55f * k, c[1] * 0.55f * k, c[2] * 0.55f * k);
-    }
-    if (g_motion) {                                                     /* a shooting star every few seconds, each on its own path */
-        double period = 5.5; uint32_t n = (uint32_t)(now / period); float t = (float)((now - n * period) / 0.85);
-        if (t < 1.0f) { uint32_t h = fx_hash(n * 2654435761u + 17u);
-            float x0 = hr.left + (float)hw * (0.08f + 0.72f * (float)(h & 1023) / 1023.0f), y0 = hr.top + (float)hh * (0.10f + 0.16f * (float)((h >> 10) & 255) / 255.0f);
-            float dir = (h >> 20) & 1 ? 1.0f : -1.0f, len = (float)hw * 0.20f, e = 1 - (1 - t) * (1 - t), fade = t < 0.75f ? 1.0f : (1 - t) / 0.25f;
-            for (int k = 0; k < 34; k++) { float u = e - (float)k * 0.012f; if (u < 0) break; float a = fade * (1.0f - (float)k / 34.0f);
-                glow_rgb(px, W, H, &clip, x0 + dir * len * u, y0 + len * 0.36f * u, (float)S(k ? 3 : 5) * (1.0f - (float)k / 50.0f), 255 * a, 250 * a, 220 * a); } }
-    }
-    if (g_motion && !g_settings && g_state == ST_READY) {               /* PLAY: a band of light sweeps across the button now and then */
-        RECT p = L.play; int w = p.right - p.left, h = p.bottom - p.top; float rad = h / 2.0f, t = (float)fmod(now, 3.4) / 0.75f;
-        if (t < 1.0f && w > 0 && h > 0) { float bx = p.left - h + (w + 2 * h) * t, bw = (float)S(26);
-            for (int y = p.top + 1; y < p.bottom - 1 && y < H; y++) for (int x = p.left + 1; x < p.right - 1 && x < W; x++) {
-                float cx = (float)x + 0.5f, cy = (float)y + 0.5f, ex = cx < p.left + rad ? p.left + rad : cx > p.right - rad ? p.right - rad : cx, dx = cx - ex, dy = cy - (p.top + rad);
-                if (dx * dx + dy * dy > (rad - 1) * (rad - 1)) continue;
-                float d = fabsf(cx - (bx - (cy - p.top) * 0.55f)) / bw; if (d >= 1) continue;
-                px_add(px + (size_t)y * W + x, (int)(92.0f * (1 - d) * (1 - d))); } }
-        float pulse = 0.5f + 0.5f * sinf((float)now * 2.2f);              /* and its red glow breathes */
-        glow_rgb(px, W, H, NULL, (p.left + p.right) / 2.0f, (float)p.bottom + S(4), (float)w * 0.55f, 26 * pulse, 4 * pulse, 4 * pulse);
-    }
-}
-
 /* circular "refresh" arrow, rotated by deg, centred at cx,cy */
 typedef struct { float X, Y; } GpPointF;
 static void draw_update_arrow(void *G, float cx, float cy, float r, float deg, DWORD col) {
@@ -1206,22 +1159,10 @@ static void hgrad(void *G, int x, int y, int w, int h, DWORD left, DWORD right) 
     GdipFillRectangleI(G, b, x, y, w, h); GdipDeleteBrush(b);
 }
 /* glass panel: almost-black fill, hairline border, a soft light along the top edge, drop shadow */
-static void glass(void *G, RECT r, int rad) {                          /* Christmas: pine-green glass, gold hairline, snow lying on the top edge */
+static void glass(void *G, RECT r, int rad) {                          /* build 31: a flat near-black panel with one hairline */
     int w = r.right - r.left, h = r.bottom - r.top;
-    rr_grad(G, r.left, r.top, w, h, rad, ARGB(255, 17, 50, 35), ARGB(255, 9, 30, 21));
-    rr_line(G, r.left, r.top, w, h, rad, ARGB(70, 233, 196, 106));
-    void *clip = rr_path(r.left, r.top, w, h, rad); GdipSetClipPath(G, clip, 0);
-    void *sb; GdipCreateSolidFill(ARGB(255, 246, 250, 255), &sb);
-    GdipFillRectangleI(G, sb, r.left, r.top - S(2), w, S(5));
-    unsigned z = (unsigned)(r.left * 7 + r.top * 13 + w);
-    for (int x = r.left - S(6); x < r.right; ) { z = z * 1103515245u + 12345u; int rw = S(13) + (int)((z >> 16) % (unsigned)S(15)); z = z * 1103515245u + 12345u; int rh = S(4) + (int)((z >> 16) % (unsigned)S(6));
-        GdipFillEllipseI(G, sb, x, r.top - rh, rw * 2, rh * 2); x += rw + S(3) + (int)((z >> 8) % (unsigned)S(8)); }
-    void *ib; GdipCreateSolidFill(ARGB(215, 222, 240, 255), &ib);
-    for (int x = r.left + rad; x < r.right - rad; ) { z = z * 1103515245u + 12345u; int len = S(4) + (int)((z >> 16) % (unsigned)S(9)), hwd = S(2) + (int)((z >> 12) % (unsigned)S(2));
-        GpPointI tri[3] = { { x - hwd, r.top + S(2) }, { x + hwd, r.top + S(2) }, { x, r.top + S(2) + len } }; GdipFillPolygonI(G, ib, tri, 3, 0);
-        z = z * 1103515245u + 12345u; x += S(16) + (int)((z >> 16) % (unsigned)S(44)); }
-    GdipDeleteBrush(ib);
-    GdipDeleteBrush(sb); GdipResetClip(G); GdipDeletePath(clip);
+    rr_fill(G, r.left, r.top, w, h, rad, ARGB(255, 12, 12, 13));
+    rr_line(G, r.left, r.top, w, h, rad, ARGB(26, 255, 255, 255));
 }
 static void dot(void *G, int x, int y, int d, DWORD c) { void *b; GdipCreateSolidFill(c, &b); GdipFillEllipseI(G, b, x, y, d, d); GdipDeleteBrush(b); }
 
@@ -1234,8 +1175,6 @@ static void draw_title(HDC m, void *G) {
     title_logo_rect(&lr);
     int lg = lr.right - lr.left, tx = lr.right + S(10), w = (tx - t.left) + w1 + S(8) + w2 + S(18);
     g_title_w = w;
-    rr_fill(G, t.left, t.top, w, h, h / 2, ARGB(255, 10, 34, 24));
-    rr_line(G, t.left, t.top, w, h, h / 2, ARGB(80, 233, 196, 106));
     EnterCriticalSection(&g_imgcs);
     if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
     LeaveCriticalSection(&g_imgcs);
@@ -1247,13 +1186,13 @@ static void draw_window_buttons(void *G) {
     RECT bs[3] = { L.gear, L.bmin, L.bclose }; int ids[3] = { HOT_GEAR, HOT_MIN, HOT_CLOSE };
     for (int i = 0; i < 3; i++) {
         RECT r = bs[i]; int w = r.right - r.left, h = r.bottom - r.top, hot = g_hot == ids[i];
-        rr_fill(G, r.left, r.top, w, h, h / 2, hot ? (i == 2 ? ARGB(255, 220, 38, 38) : ARGB(255, 28, 78, 54)) : ARGB(255, 10, 34, 24));
+        rr_fill(G, r.left, r.top, w, h, h / 2, hot ? (i == 2 ? ARGB(255, 255, 59, 59) : ARGB(255, 34, 34, 36)) : ARGB(255, 12, 12, 13));
         rr_line(G, r.left, r.top, w, h, h / 2, ARGB(hot ? 70 : 26, 255, 255, 255));
         void *pen; GdipCreatePen1(ARGB(hot ? 255 : 200, 255, 255, 255), (float)S(2) * 0.7f, 2, &pen);
         int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4);
         if (i == 0) {        /* settings: two sliders */
             int q = S(6); GdipDrawLineI(G, pen, cx - q, cy - S(3), cx + q, cy - S(3)); GdipDrawLineI(G, pen, cx - q, cy + S(3), cx + q, cy + S(3));
-            DWORD bgc = hot ? ARGB(255, 28, 78, 54) : ARGB(255, 10, 34, 24);
+            DWORD bgc = hot ? ARGB(255, 34, 34, 36) : ARGB(255, 12, 12, 13);
             dot(G, cx + S(1), cy - S(6), S(6), ARGB(255, 255, 255, 255)); dot(G, cx + S(2) + 1, cy - S(5) + 1, S(4) - 2, bgc);
             dot(G, cx - S(6), cy, S(6), ARGB(255, 255, 255, 255)); dot(G, cx - S(5) + 1, cy + S(1) + 1, S(4) - 2, bgc);
         }
@@ -1272,19 +1211,8 @@ static void draw_play_button(HDC m, void *G) {
     int busy = g_state == ST_RUNNING || g_state == ST_DOWNLOADING || g_state == ST_CHECKING || g_state == ST_CONNECTING;
     int kind = (g_state == ST_READY || (g_state == ST_NEED && !g_installed_once)) ? 0 : (g_state == ST_NEED) ? 1 : 2;
     COLORREF tc; DWORD ic;
-    if (kind == 0) {
-        DWORD top = down ? ARGB(255, 185, 28, 28) : hot ? ARGB(255, 248, 90, 90) : ARGB(255, 230, 57, 57);      /* build 29: Christmas red PLAY */
-        DWORD bot = down ? ARGB(255, 127, 17, 17) : hot ? ARGB(255, 200, 30, 30) : ARGB(255, 170, 22, 22);
-        for (int i = 4; i >= 1; i--) rr_fill(G, r.left - S(i * 2), r.top - S(i * 2) + S(2), w + S(i * 4), h + S(i * 4), rad + S(i * 2), ARGB((hot ? 90 : 56) / (i + 1), 220, 38, 38));
-        rr_grad(G, r.left, r.top, w, h, rad, top, bot);
-        rr_line(G, r.left, r.top, w, h, rad, ARGB(60, 255, 255, 255));
-        tc = RGB(255, 255, 255); ic = ARGB(255, 255, 255, 255);
-    } else if (kind == 1) {
-        DWORD top = down ? ARGB(255, 21, 128, 61) : hot ? ARGB(255, 74, 222, 128) : ARGB(255, 34, 197, 94);      /* build 29: Christmas green UPDATE */
-        DWORD bot = down ? ARGB(255, 20, 83, 45) : hot ? ARGB(255, 22, 163, 74) : ARGB(255, 21, 128, 61);
-        for (int i = 4; i >= 1; i--) rr_fill(G, r.left - S(i * 2), r.top - S(i * 2) + S(2), w + S(i * 4), h + S(i * 4), rad + S(i * 2), ARGB((hot ? 90 : 56) / (i + 1), 34, 197, 94));
-        rr_grad(G, r.left, r.top, w, h, rad, top, bot);
-        rr_line(G, r.left, r.top, w, h, rad, ARGB(60, 255, 255, 255));
+    if (kind == 0 || kind == 1) {                                          /* build 31: one flat red button */
+        rr_fill(G, r.left, r.top, w, h, rad, down ? ARGB(255, 208, 40, 40) : hot ? ARGB(255, 255, 92, 92) : ARGB(255, 255, 59, 59));
         tc = RGB(255, 255, 255); ic = ARGB(255, 255, 255, 255);
     } else {
         rr_fill(G, r.left, r.top, w, h, rad, ARGB(en ? (down ? 14 : hot ? 34 : 16) : 8, 255, 255, 255));
@@ -1354,15 +1282,9 @@ static void draw_action(HDC m, void *G) {
         int spw = sp[0] ? text_w(m, f_small, sp) + S(14) : 0;               /* the file name stops where the speed begins */
         text(m, f_valb, C_TEXT, sx, ay + S(22), pw - spw, S(24), g_status, DT_SINGLELINE | DT_END_ELLIPSIS);
         text(m, f_small, C_DIM, sx, ay + S(25), pw, S(20), sp, DT_SINGLELINE | DT_RIGHT);
-        rr_fill(G, sx, ay + S(53), pw, S(12), S(6), ARGB(255, 20, 56, 40));
-        int fw = (int)(pw * fr); if (fw > 0 && fw < S(8)) fw = S(8);
-        if (fw > 0) {
-            rr_fill(G, sx - S(2), ay + S(52), fw + S(4), S(14), S(7), ARGB(26, 255, 255, 255));
-            rr_grad(G, sx, ay + S(53), fw, S(12), S(6), ARGB(255, 244, 70, 70), ARGB(255, 196, 26, 30));
-            { void *cp = rr_path(sx, ay + S(53), fw, S(12), S(6)), *wb; GdipSetClipPath(G, cp, 0); GdipCreateSolidFill(ARGB(235, 255, 255, 255), &wb);
-              for (int x = sx - S(12); x < sx + fw; x += S(18)) { GpPointI q[4] = { { x + S(8), ay + S(53) }, { x + S(16), ay + S(53) }, { x + S(8), ay + S(65) }, { x, ay + S(65) } }; GdipFillPolygonI(G, wb, q, 4, 0); }
-              GdipDeleteBrush(wb); GdipResetClip(G); GdipDeletePath(cp); }
-        }
+        rr_fill(G, sx, ay + S(55), pw, S(6), S(3), ARGB(255, 34, 34, 36));
+        int fw = (int)(pw * fr); if (fw > 0 && fw < S(6)) fw = S(6);
+        if (fw > 0) rr_fill(G, sx, ay + S(55), fw, S(6), S(3), ARGB(255, 255, 59, 59));
         wchar_t t[96]; swprintf(t, 96, L"%.2f / %.2f GB   %d%%", g_done / 1073741824.0, g_total / 1073741824.0, (int)(fr * 100));
         text(m, f_small, C_DIM, sx, ay + S(70), pw, S(20), t, DT_SINGLELINE);
     } else if (loc_shown()) {
@@ -1399,15 +1321,15 @@ static void draw_action(HDC m, void *G) {
     vsep(G, ax - S(22), L.act.top + S(20), S(48));
     if (g_steam.ok) {
         dot(G, ax - S(3), avy - S(3), av + S(6), ARGB(70, 255, 255, 255));
-        dot(G, ax - S(1), avy - S(1), av + S(2), ARGB(255, 6, 20, 14));
+        dot(G, ax - S(1), avy - S(1), av + S(2), ARGB(255, 12, 12, 13));
         void *clip; GdipCreatePath(0, &clip); GdipAddPathEllipseI(clip, ax, avy, av, av);
         GdipSetClipPath(G, clip, 0);
-        void *ph; GdipCreateSolidFill(ARGB(255, 20, 56, 40), &ph); GdipFillEllipseI(G, ph, ax, avy, av, av); GdipDeleteBrush(ph);
+        void *ph; GdipCreateSolidFill(ARGB(255, 34, 34, 36), &ph); GdipFillEllipseI(G, ph, ax, avy, av, av); GdipDeleteBrush(ph);
         EnterCriticalSection(&g_imgcs); draw_img(G, g_avatar, ax, avy, av, av); LeaveCriticalSection(&g_imgcs);
         GdipResetClip(G); GdipDeletePath(clip);
         text(m, f_valb, RGB(255, 255, 255), ax + av + S(14), avy + S(2), S(180), S(24), g_steam.name, DT_SINGLELINE | DT_END_ELLIPSIS);
         dot(G, ax + av + S(15), avy + S(33), S(7), ARGB(255, 120, 226, 140));
-        text(m, f_small, C_GREEN, ax + av + S(28), avy + S(27), S(170), S(20), g_state == ST_RUNNING ? L"In game" : L"Your Steam account", DT_SINGLELINE);
+        text(m, f_small, C_DIM, ax + av + S(28), avy + S(27), S(170), S(20), g_state == ST_RUNNING ? L"In game" : L"Your Steam account", DT_SINGLELINE);
     } else {
         text(m, f_valb, C_DIM, ax, avy + S(2), S(240), S(24), L"Steam not found", DT_SINGLELINE);
         text(m, f_small, C_LBL, ax, avy + S(28), S(240), S(20), L"Open Steam to see your stats", DT_SINGLELINE);
@@ -1498,7 +1420,7 @@ static void draw_cards(HDC m, void *G) {
         int val[2] = { g_lobbies, g_players };
         for (int i = 0; i < 2; i++) {
             int tx = s.left + S(22) + i * (tw2 + S(10));
-            rr_grad(G, tx, ty, tw2, th2, S(16), ARGB(12, 255, 255, 255), ARGB(5, 255, 255, 255));
+            rr_fill(G, tx, ty, tw2, th2, S(16), ARGB(255, 20, 20, 22));
             rr_line(G, tx, ty, tw2, th2, S(16), ARGB(22, 255, 255, 255));
             wchar_t v[16]; if (val[i] >= 0) swprintf(v, 16, L"%d", val[i]); else wcscpy(v, L"\x2014");
             text(m, f_big, RGB(255, 255, 255), tx + S(16), ty + S(10), tw2 - S(22), S(40), v, DT_SINGLELINE);
@@ -1513,8 +1435,8 @@ static void draw_cards(HDC m, void *G) {
 
 static void toggle(void *G, RECT r, int on, int hot) {
     int w = r.right - r.left, h = r.bottom - r.top, k = h - S(8);
-    if (on) { rr_fill(G, r.left, r.top, w, h, h / 2, ARGB(255, hot ? 255 : 240, hot ? 255 : 240, hot ? 255 : 240)); dot(G, r.right - S(4) - k, r.top + S(4), k, ARGB(255, 6, 20, 14)); }
-    else { rr_fill(G, r.left, r.top, w, h, h / 2, ARGB(255, 20, 56, 40)); rr_line(G, r.left, r.top, w, h, h / 2, ARGB(hot ? 110 : 50, 255, 255, 255)); dot(G, r.left + S(4), r.top + S(4), k, ARGB(255, 161, 161, 170)); }
+    if (on) { rr_fill(G, r.left, r.top, w, h, h / 2, hot ? ARGB(255, 255, 92, 92) : ARGB(255, 255, 59, 59)); dot(G, r.right - S(4) - k, r.top + S(4), k, ARGB(255, 255, 255, 255)); }
+    else { rr_fill(G, r.left, r.top, w, h, h / 2, ARGB(255, 34, 34, 36)); rr_line(G, r.left, r.top, w, h, h / 2, ARGB(hot ? 110 : 50, 255, 255, 255)); dot(G, r.left + S(4), r.top + S(4), k, ARGB(255, 161, 161, 170)); }
 }
 static void draw_settings(HDC m, void *G) {
     { void *b; GdipCreateSolidFill(ARGB(176, 0, 0, 0), &b); GdipFillRectangleI(G, b, 0, 0, L.W, L.H); GdipDeleteBrush(b); }      /* everything behind goes dark */
@@ -1522,13 +1444,13 @@ static void draw_settings(HDC m, void *G) {
     glass(G, s, S(22));
     card_header(m, G, s, L"SETTINGS", ARGB(255, 255, 255, 255));
     {   RECT r = L.sclose; int w = r.right - r.left, h = r.bottom - r.top, hot = g_hot == HOT_SCLOSE, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4);
-        rr_fill(G, r.left, r.top, w, h, h / 2, hot ? ARGB(255, 28, 78, 54) : ARGB(255, 16, 16, 17)); rr_line(G, r.left, r.top, w, h, h / 2, ARGB(hot ? 70 : 26, 255, 255, 255));
+        rr_fill(G, r.left, r.top, w, h, h / 2, hot ? ARGB(255, 34, 34, 36) : ARGB(255, 12, 12, 13)); rr_line(G, r.left, r.top, w, h, h / 2, ARGB(hot ? 70 : 26, 255, 255, 255));
         void *pen; GdipCreatePen1(ARGB(hot ? 255 : 200, 255, 255, 255), (float)S(2) * 0.7f, 2, &pen);
         GdipDrawLineI(G, pen, cx - k, cy - k, cx + k, cy + k); GdipDrawLineI(G, pen, cx - k, cy + k, cx + k, cy - k); GdipDeletePen(pen); }
     { void *b; GdipCreateSolidFill(ARGB(18, 255, 255, 255), &b); GdipFillRectangleI(G, b, s.left + S(22), s.top + S(54), sw - S(44), 1); GdipDeleteBrush(b); }
     static const wchar_t *tt[3] = { L"Keep the launcher open while playing", L"Animations", L"Ask before updating" };
     static const wchar_t *sub[3] = { L"Off: the launcher hides when the game starts and comes back when you close the game.",
-                                     L"The opening, the closing and the moving background. Turn off for a still launcher.",
+                                     L"The opening and the closing of the launcher.",
                                      L"On: updates wait for you. You see which files changed first, then press Update." };
     int on[3] = { g_stay_open, g_anim_pref, g_ask_upd };
     for (int i = 0; i < 3; i++) { RECT t = L.tog[i]; int tw = t.left - S(18) - x;
@@ -1575,11 +1497,11 @@ static void draw_hero(void *G) {
     else draw_img(G, g_banner, hr.left, hr.top, hw, hh);
     LeaveCriticalSection(&g_imgcs);
     GdipResetClip(G); GdipDeletePath(clip);
-    rr_line(G, hr.left, hr.top, hw, hh, rad, ARGB(110, 233, 196, 106));
+    rr_line(G, hr.left, hr.top, hw, hh, rad, ARGB(26, 255, 255, 255));
 }
 
 static COLORREF fade_col(COLORREF c, float a) {                       /* a colour on the near-black background at strength a */
-    int r = 6 + (int)((GetRValue(c) - 6) * a), g = 20 + (int)((GetGValue(c) - 20) * a), b = 14 + (int)((GetBValue(c) - 14) * a);
+    int r = (int)(GetRValue(c) * a), g = (int)(GetGValue(c) * a), b = (int)(GetBValue(c) * a);
     return RGB(r, g, b);
 }
 static void solid(HDC m, int x, int y, int w, int h, COLORREF c) { RECT r = { x, y, x + w, y + h }; HBRUSH b = CreateSolidBrush(c); FillRect(m, &r, b); DeleteObject(b); }
@@ -1597,7 +1519,7 @@ static HBITMAP dib32(HDC ref, int w, int h, uint32_t **bits) {         /* a pict
 static int hits(const RECT *a, const RECT *clip) { RECT t; return !clip || IntersectRect(&t, a, clip); }
 static void bg_fill(HDC m, int x, int y, int w, int h) {                /* the same gradient wherever it is drawn (anchored to the window) */
     void *G, *b; GpPointI a = { 0, -1 }, z = { 0, L.H + 1 };
-    GdipCreateFromHDC(m, &G); GdipCreateLineBrushI(&a, &z, ARGB(255, 7, 14, 34), ARGB(255, 6, 26, 17), 0, &b);
+    GdipCreateFromHDC(m, &G); GdipCreateLineBrushI(&a, &z, ARGB(255, 0, 0, 0), ARGB(255, 0, 0, 0), 0, &b);
     GdipFillRectangleI(G, b, x, y, w, h); GdipDeleteBrush(b); GdipDeleteGraphics(G);
 }
 static void render_static(HDC m, const RECT *clip) {                    /* everything that doesn't move; clip = only this part changed */
@@ -1633,7 +1555,6 @@ static void compose(HDC m, uint32_t *px) {                              /* one f
     if (g_outro_on) {                                                    /* closing: the reverse of the opening, quick. Cards first, title last */
         double ot = outro_t();
         bg_fill(m, 0, 0, L.W, L.H); GdiFlush();
-        if (!g_settings) dots_px(px, L.W, L.H, 1.0f - seg(ot, 0.0, 0.30), NULL, 0);
         for (int part = 0; part < 4; part++) {
             static const double start[4] = { 0.10, 0.07, 0.035, 0.0 };
             double p = (ot - start[part]) / 0.27; if (p < 0) p = 0; if (p > 1) p = 1;
@@ -1651,7 +1572,6 @@ static void compose(HDC m, uint32_t *px) {                              /* one f
     }
     if (!intro) {
         BitBlt(m, 0, 0, L.W, L.H, g_ui_dc, 0, 0, SRCCOPY); GdiFlush();
-        if (!g_settings) { fx_px(px, L.W, L.H); dots_px(px, L.W, L.H, 1.0f, panels + 1, 7); }      /* build 30: the snow falls in front of the picture too */
         if (spinning() && g_arrow_on && !g_settings) { GdipCreateFromHDC(m, &G); GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4);
             draw_update_arrow(G, g_arrow_cx, g_arrow_cy, (float)S(7), g_spin, g_arrow_col); GdipDeleteGraphics(G); }
         return;
@@ -1663,7 +1583,6 @@ static void compose(HDC m, uint32_t *px) {                              /* one f
     float cx0 = L.W / 2.0f, cy0 = L.H / 2.0f - (float)S(34), cx1 = (tl.left + tl.right) / 2.0f, cy1 = (tl.top + tl.bottom) / 2.0f;
     float cx = cx0 + (cx1 - cx0) * fly, cy = cy0 + (cy1 - cy0) * fly;
     bg_fill(m, 0, 0, L.W, L.H); GdiFlush();
-    dots_px(px, L.W, L.H, seg(t, 0.0, 0.7), NULL, 0);
     if (t < 1.86) glow_px(px, L.W, L.H, cx, cy, sz * 0.5f + (float)S(120) * (1 - fly), 46.0f * in * (1 - fly));      /* the soft light behind the logo */
     int arrow_ok = 0;
     for (int part = 0; part < 4; part++) {                               /* each part rises into place and comes out of the dark, one after the other */
@@ -1677,7 +1596,7 @@ static void compose(HDC m, uint32_t *px) {                              /* one f
         int vis = ch; if (c.top + dy + vis > L.H) vis = L.H - c.top - dy; if (vis <= 0) continue;
         BLENDFUNCTION bf = { AC_SRC_OVER, 0, (BYTE)(e * 255.0f), 0 };
         GdiAlphaBlend(m, c.left, c.top + dy, cw, vis, g_ui_dc, c.left, c.top, cw, vis, bf);
-        if (part == 0 && t < 1.80) solid(m, tl.left - 1, tl.top - 1 + dy, tl.right - tl.left + 2, tl.bottom - tl.top + 2, RGB(10, 34, 24));      /* the logo is still on its way to this spot */
+        if (part == 0 && t < 1.80) solid(m, tl.left - 1, tl.top - 1 + dy, tl.right - tl.left + 2, tl.bottom - tl.top + 2, RGB(0, 0, 0));      /* the logo is still on its way to this spot */
         if (part == 2 && e > 0.985f) arrow_ok = 1;
     }
     GdipCreateFromHDC(m, &G); GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4); GdipSetInterpolationMode(G, 7);
@@ -1713,14 +1632,14 @@ static void draw_to(HDC dc) {
 }
 static void paint(HWND h) { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); draw_to(dc); EndPaint(h, &ps); }
 /* Is anything moving? The opening always; the dots only while this window is the one in use and the game isn't running. */
-static int anim_active(HWND h) { return g_intro_on || g_outro_on || (g_motion && g_state != ST_RUNNING && IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h); }
+static int anim_active(HWND h) { return g_intro_on || g_outro_on || (spinning() && IsWindowVisible(h) && !IsIconic(h)); }
 /* One frame of movement. Called once per screen refresh from the main loop (see wWinMain), so the opening and the dots
  * run at the monitor's own rate (60, 144, 240 ...) with even spacing, instead of at the uneven pace of a Windows timer. */
 static double g_frame_last;
 static void frame(HWND h) {
     double now = now_s(), dt = g_frame_last > 0 ? now - g_frame_last : 1.0 / 60; g_frame_last = now;
     if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
-    dots_step(dt); g_spin = (float)fmod(now * 300.0, 360.0);
+    g_spin = (float)fmod(now * 300.0, 360.0);
     HDC dc = GetDC(h); draw_to(dc); ReleaseDC(h, dc); ValidateRect(h, NULL);
     if (g_outro_on) {                                                   /* closing: the whole window fades with it, then it is gone */
         double ot = outro_t(), a = 1.0 - (ot - 0.16) / 0.27; if (a > 1) a = 1; if (a < 0) a = 0;
