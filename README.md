@@ -7,7 +7,7 @@ This repository contains **only the player-side code**:
 | Folder | What it is |
 |---|---|
 | `addon/` | `xinput1_3.dll`: an add-on loaded by the game. It adds a dark **Moon** menu theme with an in-game Sun / Moon switch, coloured name tags and the scoreboard style, **goal effects** (visuals, sounds and a picker in the menu), a Goal Effects setting in Settings > Video, and keeps the launcher up to date. |
-| `launcher/` | `PSOLauncher.exe` (**build 28**, the one players use): installs and updates the game files from a PSO server, starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
+| `launcher/` | `PSOLauncher.exe` (**build 30**, the one players use): installs and updates the game files from a PSO server, starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
 
 **Not included, on purpose:**
 - The game itself (executable, `.pak` files, art). *Pro Soccer Online* belongs to Skywall Studios. Get it on Steam.
@@ -42,7 +42,7 @@ Files:
 
 So nobody has to guess (everything is in `launcher/psolauncher.c`):
 - Talks to the community server `play.pso-ue4.com` over HTTPS for the file list, news and launcher updates. Since build 26 the server's certificate is checked by Windows like in a browser (Let's Encrypt); if it can't be verified, the launcher downloads nothing.
-- Downloads nothing unless the file list is approved (signed) by the independent reviewer, **Vxie** (see **Security** below). The server owner can upload files but can't approve them.
+- Downloads nothing unless the file list is signed with the server owner's key (**strawZ**, see **Security** below).
 - Downloads the game files into the folder you choose and checks each file's SHA-256 against the signed list. Big files come from the server's Cloudflare storage (`files.pso-ue4.com`) when available, otherwise from the server itself - either way the same SHA-256 check applies.
 - Reads your Steam account name, avatar, Pro Soccer Online play time and achievements from your own Steam folder (`steamstats.h`, read only) to show them in the launcher window ("Your Steam account"), only once Steam is running. It does not sign in to Steam and never asks for a password; none of that is sent anywhere.
 - Sends your SteamID64 to the server only when you press **GET CODE** to link Discord (`/link/code`), together with a random per-PC code the game add-on saved, so nobody can link your account from another PC. It never asks for or reads your Steam password.
@@ -57,19 +57,22 @@ Settings are saved in `%LOCALAPPDATA%\UE4PSO` (`theme.txt`, `goalfx-on.txt`, ...
 ## Security (launcher build 26+)
 
 - **Transport:** HTTPS with normal certificate checking (no "accept any certificate" flags, no fallback to a bare IP address).
-- **Signed file list, approved by an independent reviewer (build 28+):** every file list must be signed by **Vxie** with an
-  ECDSA P-256 key that only exists on his PC. The text he signs is `PSO-FILES-1`, then one line per game file
+- **Signed file list (build 29+):** every file list must be signed by the server owner (**strawZ**) with an
+  ECDSA P-256 key that only exists on his PC. The signed text is `PSO-FILES-1`, then one line per game file
   `path<TAB>size<TAB>sha256` (sorted by path), then `@launcher<TAB>size<TAB>sha256` for the launcher the server hands out.
-  The server passes his signature on as `"sig2"` in `/launcher/manifest`; the launcher rebuilds the same text and checks it with the
-  only key built into it (`FILES_PUB` in `launcher/psolauncher.c`, fingerprint **EC18 3E77 6C38 2447**, also shown in the launcher's
-  Settings). Without his approval nothing is downloaded and no launcher update is taken - whoever runs the server (strawZ included)
-  can upload files but cannot approve them. Who approves and what is waiting: https://play.pso-ue4.com/approval
-- Builds 26/27 checked the server owner's key instead (`"sig"`); that key was retired after the handover to the reviewer.
+  The server passes the signature on as `"sig3"` in `/launcher/manifest3`; the launcher rebuilds the same text and checks it with the
+  only key built into it (`FILES_PUB` in `launcher/psolauncher.c`, fingerprint **06A6 D22A 465F 22A1**, also shown in the launcher's
+  Settings). Without that signature nothing is downloaded and no launcher update is taken. State of the current list: https://play.pso-ue4.com/approval
+- **What changed on 2026-11-30:** build 28 accepted only the signature of an independent reviewer (Vxie, key fingerprint
+  EC18 3E77 6C38 2447). From build 29 on the server owner signs updates himself again, so updates are no longer checked by a
+  second person - they are still signed, logged in `UPDATES.md`, and the launcher's source is here. Build 28 launchers keep
+  receiving the last list the reviewer approved and show a notice to download the new launcher.
+- Builds 26/27 checked an earlier owner key (`"sig"`), retired on 2026-11-27.
 - **Files:** SHA-256 per file (SHA-1 is only kept as the file's name on the Cloudflare storage).
 - **Public update log:** every signed list is recorded in [`UPDATES.md`](UPDATES.md) (what changed, with SHA-256) and the newest signed text is [`file-list.txt`](file-list.txt), so the whole update history is public.
 - **Check it yourself:** `python launcher/verify_file_list.py` checks the server's list and signature with the same rules;
   `python launcher/verify_file_list.py "<your game folder>"` also checks every installed file against it.
-- Reviewer's public key (X || Y): `26e9eaeccdea68d9fb4c11019308193da0c33c180d46b634a40a024c962772ea895a4c7535da4b593d2ab4ea97050ed15cbb04ff763af4785089487002a5dee9`
+- Owner's public key (X || Y): `69b94607842639cece2586248fbf3b221fdd38361d92d8122816bf1c72cdfcf8e45c3988860fdb90de4dfc070abecea863a9e8f0ca12eec776ccdc620cdccc3e`
 - Not covered: the very first download of the launcher itself - check its SHA-256 against the release (see VERIFY.md).
 
 ## Building
