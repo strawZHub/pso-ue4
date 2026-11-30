@@ -2,6 +2,14 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-11-30 16:05 UTC - version 56 - 116 entries
+
+- CHANGED `@launcher` - 754,176 bytes - sha256 `dfad3c5d51c61c66a11e0551c50459dfb5adee6dc28fd840dc93a2fec14c854a`
+- CHANGED `ProSoccerOnline/Binaries/Win64/xinput1_3.dll` - 2,412,032 bytes - sha256 `a3f5f7773ded8bbf60ce3e40546a8d1b8c4ec7c7f68c65df34d80c27a697f390`
+
+Signed list SHA-256: `3ea6b3e3d6520e77016593af8f43a342e22347d778f5618080d4a44e50dee678`
+Signature: `3b56f56a5afc0ca484394019faa8b3858243766814564177b79f6df9e2cb83b338d51df199ae7ead0723a1ac19830346db2ce6f1d0d6c970fcb9789df9898f86`
+
 ## 2026-11-30 15:55 UTC - version 55 - 116 entries
 
 - CHANGED `@launcher` - 754,176 bytes - sha256 `3087e3ab72fc8594e53958bddb75ce3ff5532c773cf73ce62c92bae85f7319cb`
