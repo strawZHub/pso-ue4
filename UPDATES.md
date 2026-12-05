@@ -2,6 +2,13 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-05 18:16 UTC - version 57 - 116 entries
+
+- CHANGED `@launcher` - 815,616 bytes - sha256 `c8488ac0ab8e4b88ed8682c723281620d3be69c109ea04901203d030d68e4ad8`
+
+Signed list SHA-256: `4f456fb74450a04bf0b954f802218cb77c04e5fcc2119c04f722fc89aabf405f`
+Signature: `0475feb6ddecc42fb873cd0258a8ce963665d22e310aad7aece9de68ca7979d6245db9db86ef90d9bcd45f29b00a54adca95306e14b098c74ee5fc0ff987bfde`
+
 ## 2026-11-30 16:05 UTC - version 56 - 116 entries
 
 - CHANGED `@launcher` - 754,176 bytes - sha256 `dfad3c5d51c61c66a11e0551c50459dfb5adee6dc28fd840dc93a2fec14c854a`

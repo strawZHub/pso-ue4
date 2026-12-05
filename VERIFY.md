@@ -13,16 +13,17 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 32 (current)
+## Launcher - build 34 (current)
 
 ```
-SHA256:  dfad3c5d51c61c66a11e0551c50459dfb5adee6dc28fd840dc93a2fec14c854a
-file:    PSOLauncher.exe  (754,176 bytes)
+SHA256:  c8488ac0ab8e4b88ed8682c723281620d3be69c109ea04901203d030d68e4ad8
+file:    PSOLauncher.exe  (815,616 bytes)
 built from: launcher/ at this commit + the launcher's pictures (art.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 32 (black and red look; asks Windows to refresh its icon after an update) trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 34 (old layout back, theme picker: Classic, Sayo, Midnight, Pitch, Sunset, Frost; Uninstall button) trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 32 (previous): `dfad3c5d51c61c66a11e0551c50459dfb5adee6dc28fd840dc93a2fec14c854a`, 754,176 bytes (same key).
 Build 31 (previous): `3087e3ab72fc8594e53958bddb75ce3ff5532c773cf73ce62c92bae85f7319cb`, 754,176 bytes (same key).
 Build 30 (previous, Christmas look): `5491a5a01da60b554982a6f8860b80744d73f2b29414661552ed4801607426d0`, 1,048,064 bytes (same key).
 Build 28 (previous): `82cffdcc34aff63e463d7a20b4de57cbc1b5fd21d42702a9394207f033c78c20`, 1,376,768 bytes (trusted only the reviewer's key, Vxie, EC18 3E77 6C38 2447).

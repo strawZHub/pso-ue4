@@ -2,8 +2,8 @@
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,32,0,0
-PRODUCTVERSION 1,32,0,0
+FILEVERSION 1,34,0,0
+PRODUCTVERSION 1,34,0,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -16,12 +16,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "PSO UE4 community"
       VALUE "FileDescription", "PSO UE4 Launcher"
-      VALUE "FileVersion", "1.32.0.0"
+      VALUE "FileVersion", "1.34.0.0"
       VALUE "InternalName", "PSOLauncher"
       VALUE "LegalCopyright", "GPL-3.0 - source: github.com/strawZHub/pso-ue4"
       VALUE "OriginalFilename", "PSOLauncher.exe"
       VALUE "ProductName", "PSO UE4 Launcher"
-      VALUE "ProductVersion", "1.32.0.0"
+      VALUE "ProductVersion", "1.34.0.0"
     END
   END
   BLOCK "VarFileInfo"
