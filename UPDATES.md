@@ -2,6 +2,14 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-07 05:17 UTC - version 59 - 116 entries
+
+Add-on v313j: banned players see the game's own ban screen when they press a key on the start screen (account ban or hardware ban, Exit only); a player caught cheating in a lobby is banned, kicked and shown the ban screen.
+- CHANGED `ProSoccerOnline/Binaries/Win64/xinput1_3.dll` - 2,501,120 bytes - sha256 `5294c3df4e61c9830084b314ee2e325af777427eaa2f32a3031d624f4b5e69e2`
+
+Signed list SHA-256: `1a0974dcf9df4ca109ecc3ad3b7a60023bb67c991afa8a26e579f6974724c70d`
+Signature: `83d0edcedef33d6e99ccedaa4e8970d12ba855ab8b188172b8031390acbf0f4cd2304d781d83ba5002967a8f357667481bbc1d935dafcbb98637c10b95ac71f9`
+
 ## 2026-12-06 20:31 UTC - version 58 - 116 entries
 
 Add-on v313e: blocks a cheat program that changes the game speed and the kick / dribble power bars (the game closes and the staff get a report).
