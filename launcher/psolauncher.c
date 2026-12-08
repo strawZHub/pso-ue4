@@ -20,13 +20,27 @@
  * picture panel recoloured to match. "Ask before updating" and "Discord link (PUGs)" are gone from
  * Settings: updates behave as they always did with the switch off, and an old "askupdates=" line is simply skipped.
  * New: "Uninstall the game" (Settings) removes the game's own files from the game folder after a yes/no question.
+ *
+ * build 35: the looks are no longer one arrangement in other colours. Every look is a design of its own - its own
+ * arrangement, letters, buttons, signs, surfaces and pictures - drawn by its own routines (one file each: th_*.h),
+ * behind one small table of functions (Skin). Sayo stays as it was; "Floodlight" is the new standard look; "Aurora",
+ * "Dusk", "Abyss" and "Nebula" take the place of the old colour sets (a saved choice of one of those moves to the
+ * look that took its place). Around them: the window is kept in layers, so a frame only redraws what changed; every
+ * button has states that glide (under the mouse, pressed, chosen with the keyboard, switched off); Tab, the arrow
+ * keys, Enter and Esc work everywhere; content that changes fades over; Settings opens and closes with a movement; a
+ * change of look fades over. Nothing of that ever waits: a click acts at once and the movement follows. With Windows'
+ * "Animation effects" off, or the launcher's own switch off, everything is simply there.
+ * Nothing changed in what the launcher does: the same server, the same signed file list and checks, the same settings
+ * file, the same self-update.
  * Build 36 (2026-12-08): PSO UE4 moves to Pro Soccer Online 1.6.4 - one game, no add-on. 1.6.4 goes into a FRESH folder
  * (%LOCALAPPDATA%\UE4PSO\Game164; next to a game folder the player had chosen: "<that folder>164"), from its own owner-signed
  * list (/launcher/manifest4, "sig4", signed text starts "PSO-FILES-164"), with its own records (installed164.txt,
  * files164.cache). Reason: the old launchers never delete files, so the 2023 add-on DLLs and 2023 patch paks would stay in the
  * old folder and the 1.6.4 game would load them. The 2023 folder ("gamedir=" stays in the settings for older launchers) is
- * offered for deletion once 1.6.4 is installed, or when the disk is too full for 1.6.4; "No" is remembered (oldasked=1). */
-#define PSO_BUILD 36          /* launcher build number (the self-update compares it) */
+ * offered for deletion once 1.6.4 is installed, or when the disk is too full for 1.6.4; "No" is remembered (oldasked=1).
+ * Build 37 (2026-12-08): build 35's looks (Floodlight, Aurora, Dusk, Abyss, Nebula, Sayo on the new engine) on top of
+ * build 36 (Pro Soccer Online 1.6.4 in its own folder, its own signed list). Nothing else changed. */
+#define PSO_BUILD 37          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -895,6 +909,37 @@ IStream *WINAPI SHCreateMemStream(const BYTE *, UINT);
 /* a number from 0 to 1 that only depends on x and y (where the Sayo skin's hearts are) */
 static inline float sc_hash(int x, int y) { uint32_t n = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; n ^= n >> 16; return (float)(n & 0xFFFFFF) / 16777216.0f; }
 
+/* build 35: the rest of the GDI+ flat API the looks draw with (in one place now) */
+typedef struct { float X, Y; } GpPointF;
+typedef struct { float X, Y, Width, Height; } GpRectF;
+int WINAPI GdipFillEllipse(void *, void *, float, float, float, float);
+int WINAPI GdipCreateBitmapFromScan0(INT, INT, INT, INT, BYTE *, void **);
+int WINAPI GdipGetImageGraphicsContext(void *, void **);
+int WINAPI GdipDrawImageRectI(void *, void *, INT, INT, INT, INT);
+int WINAPI GdipSetClipRectI(void *, INT, INT, INT, INT, int);
+int WINAPI GdipCreateFontFamilyFromName(const WCHAR *, void *, void **);
+int WINAPI GdipAddPathString(void *, const WCHAR *, INT, void *, INT, float, const GpRectF *, void *);
+int WINAPI GdipGetPathWorldBounds(void *, GpRectF *, void *, void *);
+int WINAPI GdipSetPenLineJoin(void *, int);
+int WINAPI GdipSetPenDashArray(void *, const float *, INT);
+int WINAPI GdipTranslateWorldTransform(void *, float, float, int);
+int WINAPI GdipResetWorldTransform(void *);
+int WINAPI GdipCreateMatrix2(float, float, float, float, float, float, void **);
+int WINAPI GdipDeleteMatrix(void *);
+int WINAPI GdipTransformPath(void *, void *);
+int WINAPI GdipAddPathEllipse(void *, float, float, float, float);
+int WINAPI GdipAddPathLine(void *, float, float, float, float);
+int WINAPI GdipAddPathArc(void *, float, float, float, float, float, float);
+int WINAPI GdipAddPathBezier(void *, float, float, float, float, float, float, float, float);
+int WINAPI GdipStartPathFigure(void *);
+int WINAPI GdipCreateLineBrush(const GpPointF *, const GpPointF *, DWORD, DWORD, int, void **);
+int WINAPI GdipCreatePathGradientFromPath(void *, void **);
+int WINAPI GdipSetPathGradientCenterColor(void *, DWORD);
+int WINAPI GdipSetPathGradientSurroundColorsWithCount(void *, const DWORD *, INT *);
+int WINAPI GdipSetPathGradientCenterPoint(void *, const GpPointF *);
+int WINAPI GdipDrawEllipse(void *, void *, float, float, float, float);
+int WINAPI GdipDrawLine(void *, void *, float, float, float, float);
+
 #define ARGB(a, r, g, b) ((DWORD)(((a) << 24) | ((r) << 16) | ((g) << 8) | (b)))
 static void *g_banner, *g_avatar, *g_backdrop, *g_logo;
 static CRITICAL_SECTION g_imgcs;
@@ -950,21 +995,17 @@ static void vgrad(void *G, int x, int y, int w, int h, DWORD top, DWORD bot) {
     GdipFillRectangleI(G, b, x, y, w, h); GdipDeleteBrush(b);
 }
 
-/* ------------------------------------------------------------ DPI + fonts */
-/* The look follows the website: near-black, a field of small moving dots, glass panels, white pill buttons,
- * Space Grotesk for headings / labels / buttons (carried inside this exe) and Segoe UI for running text. */
-int WINAPI GdipFillEllipse(void *, void *, float, float, float, float);
-int WINAPI GdipCreateBitmapFromScan0(INT, INT, INT, INT, BYTE *, void **);
-int WINAPI GdipGetImageGraphicsContext(void *, void **);
-int WINAPI GdipDrawImageRectI(void *, void *, INT, INT, INT, INT);
-int WINAPI GdipSetClipRectI(void *, INT, INT, INT, INT, int);
+/* ------------------------------------------------------------ DPI + fonts
+ * Space Grotesk (carried inside this exe) for the opening and for the looks that want it; everything else is Windows' own.
+ * Each look makes its own fonts (its fonts routine), again whenever the screen's scale changes. */
 #include "fonts.h"
 static int g_dpi = 96;
 #define S(v) MulDiv((v), g_dpi, 96)
 static int g_fonts_ok;
-static HFONT f_btn, f_btn2, f_lbl, f_val, f_text, f_small, f_h2, f_big, f_valb, f_title, f_splash, f_splash2;
-static HFONT k_lbl, k_tag, k_chip, k_sub, k_val, k_title, k_btn, k_btnb, k_btns, k_big, k_h2, k_text, k_hand, k_pct;      /* build 34: the Sayo skin's own (see sy_fonts) */
-static void sy_fonts(void);
+static int g_bg_theme = -1;                                              /* the look the kept background was made for (-1 = make it again) */
+static HFONT f_small, f_splash, f_splash2;                               /* a small line; the two lines of the opening */
+static HFONT k_lbl, k_tag, k_chip, k_sub, k_val, k_title, k_btn, k_btnb, k_btns, k_big, k_h2, k_text, k_hand, k_pct;      /* the Sayo skin's own (see sy_fonts) */
+static void skins_fonts(void);
 static HFONT mkfont(int px, int weight, const wchar_t *face) {
     return CreateFontW(-S(px), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                        CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
@@ -972,73 +1013,75 @@ static HFONT mkfont(int px, int weight, const wchar_t *face) {
 #define F_BODY L"Segoe UI"
 static const wchar_t *f_disp(int bold) { return !g_fonts_ok ? F_BODY : bold ? L"Space Grotesk" : L"Space Grotesk Medium"; }
 static void make_fonts(void) {
-    HFONT *all[] = { &f_btn, &f_btn2, &f_lbl, &f_val, &f_text, &f_small, &f_h2, &f_big, &f_valb, &f_title, &f_splash, &f_splash2 };
+    HFONT *all[] = { &f_small, &f_splash, &f_splash2 };
     for (unsigned i = 0; i < sizeof all / sizeof *all; i++) if (*all[i]) DeleteObject(*all[i]);
-    g_bg_w = 0;
-    f_btn = mkfont(15, 700, f_disp(1)); f_btn2 = mkfont(13, 700, f_disp(1)); f_lbl = mkfont(11, g_fonts_ok ? 500 : 700, f_disp(0));
-    f_val = mkfont(17, g_fonts_ok ? 500 : 600, f_disp(0)); f_valb = mkfont(15, 600, F_BODY); f_text = mkfont(14, 400, F_BODY); f_small = mkfont(12, 400, F_BODY);
-    f_h2 = mkfont(17, 700, f_disp(1)); f_big = mkfont(30, 700, f_disp(1)); f_title = mkfont(12, 700, f_disp(1));
-    f_splash = mkfont(30, 700, f_disp(1)); f_splash2 = mkfont(12, g_fonts_ok ? 500 : 600, f_disp(0));
-    sy_fonts();
+    g_bg_theme = -1;
+    f_small = mkfont(12, 400, F_BODY); f_splash = mkfont(30, 700, f_disp(1)); f_splash2 = mkfont(12, g_fonts_ok ? 500 : 600, f_disp(0));
+    skins_fonts();
 }
+#include "ui_kit.h"
 
-/* ------------------------------------------------------------ look
- * build 34: every colour that belongs to the look comes from the theme in use (TH). Colours are 0xRRGGBB.
- * The arrangement is the one of builds 30 to 32: the title bar, the picture panel, the play bar, and under it the patch
- * notes beside the server card - flat panels with one hairline. "Classic" has that build's black and red; Midnight, Pitch,
- * Sunset and Frost are the same thing in their own colours; Sayo is a skin (its own drawing, further down) in the same
- * four places. The colours that say something (online green, offline / error red, the red of the window's close button)
- * are the same in every theme. */
-typedef struct {
-    const char *id; const wchar_t *name, *about;      /* id: the word in launcher-settings.txt; about: a few words for the settings card */
-    DWORD acc, acc2;                          /* accent: the main button, a switch that is on, the download bar, the theme's swatch (acc -> acc2 from left to right; twice the same = one flat colour) */
-    DWORD acc_hot, acc2_hot;                  /* ... with the mouse over it */
-    DWORD acc_dn, acc2_dn;                    /* ... held down */
-    DWORD btn_text;                           /* the text and icon on the main button (also a switch's knob) */
-    DWORD bg;                                 /* the window */
-    DWORD panel, edge;                        /* the panels: their fill, and the colour of their hairline */
-    DWORD box, off;                           /* the boxes inside a panel (the two numbers); a switch that is off, the bar's track, a small square button under the mouse */
-    DWORD text, dim, lbl;                     /* headings and values (every light grey leans to it); second lines; small labels */
-    DWORD tint; int mix;                      /* the picture panel: its greys lean to this colour, 0 (not at all, Classic) .. 256, and its red becomes acc */
-    int skin;                                 /* 0 = the flat look in this theme's colours; 1 = the Sayo skin: its own drawing routines (sy_...) */
-} Theme;
+/* ------------------------------------------------------------ looks
+ * build 35: every look is a skin - its own arrangement of the window, its own letters, buttons, signs, surfaces, pictures
+ * and movement - drawn by its own routines (th_*.h; Sayo, the first one, further down in this file). What they share is
+ * what the launcher knows and does (the View below), the boxes that can be clicked (Layout) and the machinery that keeps
+ * the finished pictures and moves things (the kept pictures and a frame, further down).
+ *   Floodlight - a night match under the lights: black and red, slanted edges, tall narrow letters (the standard look)
+ *   Aurora     - northern lights over frosted glass: thin light letters, round soft shapes
+ *   Dusk       - the last light over the stadium: a sunset sky, a low sun, warm frosted glass
+ *   Abyss      - deep water: light falling from the surface, clear glass with a cool rim, drifting sparks
+ *   Nebula     - deep space: gas clouds and stars at three depths, dark glass with a travelling glow
+ *   Sayo       - polka dots and hearts (the skin of build 34, as it was)
+ * The colours that say something (online green, offline red) keep their meaning in every look. */
 #define NTHEMES 6
+typedef struct {
+    void (*fonts)(void);                                    /* its fonts, made again for this screen's scale */
+    void (*layout)(void);                                   /* fills L from L.W and L.H */
+    void (*backdrop)(HDC m, void *G, Surf *s, int phase);   /* what never changes at this window size (kept). phase 0: what lies behind everything (the wall); phase 1: on it, the pictures and the panels' bare surfaces */
+    void (*paint)(HDC m, void *G, Surf *s, const RECT *clip);      /* on top of that: text, buttons, signs (kept until something changes; clip = only this part did) */
+    void (*settings)(HDC m, void *G, Surf *s);              /* the Settings card (its own kept picture, so it can arrive and leave) */
+    void (*fx)(HDC m, Surf *s, float fade);                 /* per frame: what moves (fade 0 .. 1: softly in after the opening, out when closing) */
+    void (*chip)(void *G, RECT r);                          /* this look as a small square sign, for the picker in Settings */
+    float fps;                                              /* how often its slow movement needs a new frame (0 = it has none) */
+    int card;                                               /* how the Settings card arrives: 0 rises and fades in, 1 grows and fades in, 2 in steps (the pixel look) */
+    int (*stage)(HDC m, Surf *f, const uint32_t *ui, int kind, double t);      /* optional (NULL = none): the look's own part in the opening and the closing. ui = the kept window. kind 0: the opening at t seconds, on the wall, before the parts rise; 1: the same frame after they did; 2: the closing at t seconds - returns 1 if it made the whole frame itself */
+} Skin;
+typedef struct {
+    const char *id; const wchar_t *name, *about;            /* id: the word in launcher-settings.txt; about: a few words for the settings card */
+    DWORD bg, ink, dim;                                     /* the window's own colour, and the two text colours of the opening */
+    DWORD veil; float veil_a;                               /* what lies over the window behind Settings */
+    const char *was[2];                                     /* looks of build 34 that now mean this one */
+    const Skin *skin;
+} Theme;
+static const Skin SK_FLOOD, SK_AURORA, SK_DUSK, SK_ABYSS, SK_NEBULA, SK_SAYO;
+enum { T_FLOOD, T_AURORA, T_DUSK, T_ABYSS, T_NEBULA, T_SAYO };
 static const Theme THEMES[NTHEMES] = {
-    { "classic", L"Classic", L"Black and red, the look you know", 0xFF3B3B, 0xFF3B3B, 0xFF5C5C, 0xFF5C5C, 0xD02828, 0xD02828, 0xFFFFFF,
-      0x000000, 0x0C0C0D, 0xFFFFFF, 0x141416, 0x222224, 0xFFFFFF, 0xA8A8AE, 0x808088, 0, 0, 0 },
-    /* Sayo, night: a skin (the last number). These are the colours of the owner's other app (--a1 #ff5c9a, --a2 #ff9ac1, --bg1 #1d0f1b,
-       --ink #ffeaf3, --muted #c79bb1); of this row the skin itself uses the swatch (acc -> acc2), the window colour and the text colours */
-    { "sayo", L"Sayo", L"Polka dots and hearts", 0xFF5C9A, 0xFF9AC1, 0xFF74AA, 0xFFB0CF, 0xE04482, 0xF07FAE, 0xFFFFFF,
-      0x1D0F1B, 0x2A1426, 0xFF96C3, 0x341A30, 0x3C2036, 0xFFEAF3, 0xC79BB1, 0x9E768C, 0, 0, 1 },
-    { "midnight", L"Midnight", L"Deep blue and indigo", 0x5B8CFF, 0x8B6CFF, 0x78A2FF, 0xA088FF, 0x4668D8, 0x6A50D0, 0xFFFFFF,
-      0x04050B, 0x0B0E1A, 0xAAC3FF, 0x121628, 0x1E2336, 0xECF1FF, 0x9EA8C4, 0x707A9A, 0x8FAEFF, 200, 0 },
-    { "pitch", L"Pitch", L"Emerald green", 0x19C37D, 0x19C37D, 0x35D592, 0x35D592, 0x12905A, 0x12905A, 0xFFFFFF,
-      0x030705, 0x0A100D, 0xBEFFE1, 0x111A16, 0x1C2622, 0xECFAF3, 0xA0B4AA, 0x70867C, 0x8CF0C0, 170, 0 },
-    { "sunset", L"Sunset", L"Amber into magenta", 0xFFAA3C, 0xEC4096, 0xFFBC5E, 0xF25EA8, 0xDB8A28, 0xC22E78, 0x23060F,
-      0x0A0507, 0x150C10, 0xFFCDAA, 0x1E1318, 0x2C1E24, 0xFFF4EC, 0xC4A8A4, 0x927676, 0xFFAA8C, 180, 0 },
-    { "frost", L"Frost", L"Ice blue on charcoal", 0x5AD6FF, 0x5AD6FF, 0x86E2FF, 0x86E2FF, 0x48B4DC, 0x48B4DC, 0x061A26,
-      0x0C0E12, 0x161920, 0xC8F0FF, 0x1E222A, 0x2C3038, 0xF0F8FC, 0xA4B0BA, 0x76828E, 0xBEE6FF, 200, 0 },
+    { "floodlight", L"Floodlight", L"A night match under the lights", 0x050506, 0xFFFFFF, 0xA3A3AD, 0x000000, 0.66f, { "classic", NULL }, &SK_FLOOD },
+    { "aurora", L"Aurora", L"Northern lights on frosted glass", 0x050A14, 0xF2F8FF, 0xA9BBD0, 0x03070E, 0.58f, { "midnight", "frost" }, &SK_AURORA },
+    { "dusk", L"Dusk", L"The last light over the stadium", 0x0A080C, 0xFFF3E8, 0xC9BCBC, 0x050306, 0.64f, { "sunset", NULL }, &SK_DUSK },
+    { "abyss", L"Abyss", L"Light falling into deep water", 0x02101A, 0xEAF8FF, 0x9DBFCC, 0x010A12, 0.60f, { "pitch", NULL }, &SK_ABYSS },
+    { "nebula", L"Nebula", L"Drifting through deep space", 0x07070C, 0xF4F3FA, 0xA9A6B9, 0x040408, 0.60f, { NULL, NULL }, &SK_NEBULA },
+    { "sayo", L"Sayo", L"Polka dots and hearts", 0x1D0F1B, 0xFFEAF3, 0xC79BB1, 0x12070F, 0.59f, { NULL, NULL }, &SK_SAYO },
 };
 #define TH (&THEMES[g_theme])
-#define XA(a, rgb) ((DWORD)(((DWORD)(a) << 24) | ((DWORD)(rgb) & 0xFFFFFFu)))                    /* a theme colour at a strength, for GDI+ */
-#define XC(rgb) RGB(((rgb) >> 16) & 255, ((rgb) >> 8) & 255, (rgb) & 255)                        /* a theme colour for text */
-#define C_INK   XC(TH->text)
+static void skins_fonts(void) { for (int i = 0; i < NTHEMES; i++) { int same = 0; for (int k = 0; k < i; k++) same |= THEMES[k].skin->fonts == THEMES[i].skin->fonts; if (!same) THEMES[i].skin->fonts(); } }
+#define XA(a, rgb) ((DWORD)(((DWORD)(a) << 24) | ((DWORD)(rgb) & 0xFFFFFFu)))                    /* a colour at a strength 0 .. 255, for GDI+ */
+#define XC(rgb) RGB(((rgb) >> 16) & 255, ((rgb) >> 8) & 255, (rgb) & 255)                        /* a colour for text */
+#define C_INK   XC(TH->ink)
 #define C_DIM   XC(TH->dim)
-#define C_LBL   XC(TH->lbl)
-#define C_GREEN RGB(120, 226, 140)            /* online (every theme) */
-#define C_RED   RGB(255, 59, 59)              /* offline (every theme) */
-/* a light grey of the Classic look, leaning to the theme's text colour (Classic: text is white, so the grey is unchanged) */
-static COLORREF ink(int r, int g, int b) { DWORD t = TH->text; return RGB(r * (int)((t >> 16) & 255) / 255, g * (int)((t >> 8) & 255) / 255, b * (int)(t & 255) / 255); }
-static DWORD inka(int a, int r, int g, int b) { COLORREF c = ink(r, g, b); return ARGB(a, GetRValue(c), GetGValue(c), GetBValue(c)); }
-static int theme_by_id(const char *id) { for (int i = 0; i < NTHEMES; i++) if (!strcmp(THEMES[i].id, id)) return i; return 0; }      /* unknown = Classic */
-/* build 34: a theme can be a skin - a look with its own drawing routines (see "the Sayo skin" further down). Its colours: */
-#define SK (TH->skin)
+#define C_GREEN RGB(120, 226, 140)            /* online (every look) */
+#define C_RED   RGB(255, 59, 59)              /* offline (every look) */
+static int theme_by_id(const char *id) {                                 /* a name it doesn't know = the standard look */
+    for (int i = 0; i < NTHEMES; i++) if (!strcmp(THEMES[i].id, id)) return i;
+    for (int i = 0; i < NTHEMES; i++) for (int k = 0; k < 2; k++) if (THEMES[i].was[k] && !strcmp(THEMES[i].was[k], id)) return i;
+    return 0;
+}
+/* the Sayo skin's colours (its routines are further down) */
 enum { SY_A1 = 0xFF5C9A, SY_A2 = 0xFF9AC1, SY_INK = 0xFFEAF3, SY_MUTED = 0xC79BB1, SY_PLUM = 0x2A1426,      /* pink, rose, text, second lines, a plum for small backgrounds */
        SY_DEEP = 0xD7457F, SY_SHADE = 0x8A2C5C,                          /* the solid edge under the main button; the solid shadow of the headline */
        SY_GOOD = 0x3DDC97, SY_BAD = 0xFF4F7B,                            /* fine / not fine */
-       SY_OV = 0x12070F, SY_OV_A = 150 };                                /* the dark veil behind Settings and how dense it is (0 .. 255) */
-static void sy_title(HDC m, void *G); static void sy_window_buttons(void *G); static void sy_action(HDC m, void *G); static void sy_cards(HDC m, void *G); static void sy_hero(HDC m, void *G);
-static void sy_settings(HDC m, void *G); static void sy_heart(void *G, float x, float y, float s, float rot, DWORD argb);
+       SY_OV = 0x12070F, SY_OV_A = 150 };                                /* (build 34's veil behind Settings; the skin's routines still know it) */
+static void sy_heart(void *G, float x, float y, float s, float rot, DWORD argb);
 
 static void text(HDC dc, HFONT f, COLORREF c, int x, int y, int w, int h, const wchar_t *s, UINT fl) {
     RECT r = { x, y, x + w, y + h }; SelectObject(dc, f); SetTextColor(dc, c);
@@ -1053,6 +1096,9 @@ static void text_sp(HDC dc, HFONT f, COLORREF c, int x, int y, int w, int h, con
 }
 static int text_w_sp(HDC dc, HFONT f, const wchar_t *s, int extra) {
     SetTextCharacterExtra(dc, extra); int w = text_w(dc, f, s) - extra; SetTextCharacterExtra(dc, 0); return w;
+}
+static int text_h(HDC dc, HFONT f, const wchar_t *s, int w) {            /* how high s gets when it is broken into lines w wide */
+    RECT r = { 0, 0, w, 0 }; SelectObject(dc, f); DrawTextW(dc, s, -1, &r, DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT | DT_EDITCONTROL); return r.bottom;
 }
 static void fmt_hours(long long minutes, wchar_t *out, int cap) {
     double h = minutes / 60.0; long long whole = (long long)h; int dec = (int)((h - whole) * 10 + 0.5);
@@ -1075,80 +1121,77 @@ static void fmt_last(long long t, wchar_t *out, int cap) {
     else swprintf(out, cap, L"%ls %d, %d", mon[a.tm_mon], a.tm_mday, a.tm_year + 1900);
 }
 
-/* ------------------------------------------------------------ layout */
-/* From top to bottom: the title bar (L.tb high), the picture panel (L.hero), the play bar (L.act: the main button, what is
- * known about the game, the Steam account), and at the bottom the patch notes (L.notes, left) beside the server card
- * (L.server, right). The same boxes for every theme; the Sayo skin only has a taller play bar for its taller button and
- * rounder corners. Everything that can be clicked is tested against these boxes (hit_item), so what is drawn must stay
- * inside them. */
-typedef struct { int W, H, M, tb, srow; RECT hero, act, play, bmin, bclose, notes, server, title, gear, change, set, sclose, tog[2], sw[NTHEMES], sfolder, sunin; } Layout;
+/* ------------------------------------------------------------ layout
+ * The boxes of everything that can be clicked, and of the window's parts. Each look fills them in its own way (its layout
+ * routine); the clicks, the keyboard and the pictures that are kept only ever look at these boxes, so what a look draws
+ * for a thing must stay inside that thing's box.
+ * part[]: the pieces of the window, each with everything that belongs to it (shadows too). They are what is drawn again
+ * when something in them changes, what fades over when their content changes, and what rises one after the other in the
+ * opening. part[0] is the title bar. */
+#define NPARTS 8
+typedef struct { int W, H, M, tb, srow, nparts, setpad, ipad; unsigned dlmask;      /* ipad: how far a button's glow or shadow reaches beyond its box; dlmask: the parts a download's progress changes (bit k = part k) */
+                 RECT hero, act, play, bmin, bclose, notes, server, title, gear, change, set, sclose, tog[2], sw[NTHEMES], sfolder, sunin;
+                 RECT logo, ntext, part[NPARTS]; } Layout;
 static Layout L;
-static void layout_wh(int cw, int ch);
-static void calc_layout(HWND h) { RECT rc; GetClientRect(h, &rc); layout_wh(rc.right, rc.bottom); }
-static void layout_wh(int cw, int ch) {
-    int sk = SK, gap = S(14), acth = sk ? S(104) : S(88), rw = S(330);
-    L.W = cw; L.H = ch; L.M = S(20); L.tb = S(58); g_rr_max = sk ? S(64) : S(4);
-    int heroH = (L.W - 2 * L.M) * 10 / 38;                          /* a wide banner ... */
-    int maxH = L.H - L.tb - gap - acth - gap - S(200) - L.M;         /* ... that leaves room for the cards */
-    if (heroH > maxH) heroH = maxH; if (heroH > S(380)) heroH = S(380); if (heroH < S(160)) heroH = S(160);
-    SetRect(&L.hero, L.M, L.tb, L.W - L.M, L.tb + heroH);
-    SetRect(&L.act, L.M, L.hero.bottom + gap, L.W - L.M, L.hero.bottom + gap + acth);
-    if (sk) SetRect(&L.play, L.act.left + S(18), L.act.top + S(16), L.act.left + S(18) + S(252), L.act.top + S(16) + S(66));      /* the skin's pill */
-    else SetRect(&L.play, L.act.left + S(20), L.act.top + S(20), L.act.left + S(20) + S(200), L.act.top + S(20) + S(48));
-    SetRect(&L.bclose, L.W - L.M - S(32), S(13), L.W - L.M, S(45));
-    SetRect(&L.bmin, L.W - L.M - S(72), S(13), L.W - L.M - S(40), S(45));
-    SetRect(&L.gear, L.W - L.M - S(112), S(13), L.W - L.M - S(80), S(45));
-    SetRect(&L.title, L.M, S(13), L.M + S(260), S(45));
-    {   /* "Change" (the install folder, before the first install): left of the Steam account, which takes the last 274 */
-        int r = L.act.right - S(274) - S(22), w = sk ? S(92) : S(86), hh = sk ? S(30) : S(28), y = L.act.top + (acth - hh) / 2;
-        SetRect(&L.change, r - w, y, r, y + hh); }
-    {   int cy = L.act.bottom + gap;
-        SetRect(&L.notes, L.M, cy, L.W - L.M - rw - gap, L.H - L.M);
-        SetRect(&L.server, L.W - L.M - rw, cy, L.W - L.M, L.H - L.M); }
-    {   /* the settings card, in the middle of the window */
-        /* build 34: the heading (54 high), then five rows of 76 with a hairline between them - the two switches, Theme (a round
-           swatch per theme), Game folder, Uninstall - then the footer (50 high). L.srow = the height of a row. */
-        int row = S(76), cw = S(520), ch = S(54) + 5 * row + S(50); if (cw > L.W - 2 * L.M) cw = L.W - 2 * L.M; if (ch > L.H - 2 * L.M) ch = L.H - 2 * L.M;
-        int x = (L.W - cw) / 2, y = (L.H - ch) / 2, top = y + S(54) + S(17), rx = x + cw - S(24);
-        L.srow = row;
-        SetRect(&L.set, x, y, x + cw, y + ch);
-        SetRect(&L.sclose, x + cw - S(48), y + S(13), x + cw - S(18), y + S(43));
-        for (int i = 0; i < 2; i++) SetRect(&L.tog[i], rx - S(44), top + i * row, rx, top + i * row + S(24));
-        {   int d = S(26), gap = S(10), x0 = rx - (NTHEMES * d + (NTHEMES - 1) * gap), sy = top + 2 * row - S(1);
-            for (int i = 0; i < NTHEMES; i++) SetRect(&L.sw[i], x0 + i * (d + gap), sy, x0 + i * (d + gap) + d, sy + d); }
-        SetRect(&L.sfolder, rx - S(100), top + 3 * row - S(2), rx, top + 3 * row + S(26));
-        SetRect(&L.sunin, rx - S(100), top + 4 * row - S(2), rx, top + 4 * row + S(26));
-        if (sk) {                                                        /* the skin: fatter switches, bigger swatches, pill buttons - in the same rows */
-            for (int i = 0; i < 2; i++) SetRect(&L.tog[i], rx - S(50), top + i * row - S(2), rx, top + i * row + S(26));
-            {   int d = S(28), gap = S(12), x0 = rx - (NTHEMES * d + (NTHEMES - 1) * gap), sy = top + 2 * row - S(2);
-                for (int i = 0; i < NTHEMES; i++) SetRect(&L.sw[i], x0 + i * (d + gap), sy, x0 + i * (d + gap) + d, sy + d); }
-            SetRect(&L.sfolder, rx - S(118), top + 3 * row - S(3), rx, top + 3 * row + S(27));
-            SetRect(&L.sunin, rx - S(118), top + 4 * row - S(3), rx, top + 4 * row + S(27));
-        }
-    }
+static int g_rr_cap_dummy;
+static void calc_layout_wh(int cw, int ch) {
+    memset(&L, 0, sizeof L); L.W = cw; L.H = ch; g_rr_max = S(96); L.setpad = S(40); L.ipad = S(24);
+    TH->skin->layout();
+    (void)g_rr_cap_dummy;
 }
+static void calc_layout(HWND h) { RECT rc; GetClientRect(h, &rc); calc_layout_wh(rc.right, rc.bottom); }
+static void layout_wh(int cw, int ch) { calc_layout_wh(cw, ch); }
 static int in_rect(const RECT *r, int x, int y) { return x >= r->left && x < r->right && y >= r->top && y < r->bottom; }
+static RECT rc_make(int x, int y, int w, int h) { RECT r = { x, y, x + w, y + h }; return r; }
+static RECT rc_grow(RECT r, int dx, int dy) { InflateRect(&r, dx, dy); return r; }
+/* the Settings card in the middle of the window: a heading (head high), five rows (row high: the two switches, the look,
+   the game folder, uninstall) and a footer (foot high). Returns where the first row begins; L.set and L.srow are set. */
+static int set_card(int cw, int head, int row, int foot) {
+    int ch = head + 5 * row + foot; if (cw > L.W - 2 * S(16)) cw = L.W - 2 * S(16); if (ch > L.H - 2 * S(12)) ch = L.H - 2 * S(12);
+    int x = (L.W - cw) / 2, y = (L.H - ch) / 2; L.srow = row; SetRect(&L.set, x, y, x + cw, y + ch); return y + head;
+}
 
 /* ------------------------------------------------------------ interaction state */
 enum { HOT_NONE, HOT_PLAY, HOT_MIN, HOT_CLOSE, HOT_GEAR, HOT_CHANGE, HOT_SCLOSE, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_SUNIN,
-       HOT_THEME, HOT_THEME_LAST = HOT_THEME + NTHEMES - 1, HOT_SOUT };      /* HOT_THEME + i = the swatch of theme i */
+       HOT_THEME, HOT_THEME_LAST = HOT_THEME + NTHEMES - 1, HOT_SOUT, HOT_COUNT };      /* HOT_THEME + i = the sign of look i in the picker */
 static int g_settings;               /* the settings card is open */
 /* before the first install the play bar shows where the game will go, with a button to change it */
 static int loc_shown(void) { return !g_installed_once && g_state != ST_DOWNLOADING && !(g_state == ST_NEED && g_done > 0); }
-static int g_hot, g_pressed, g_scroll, g_content_h;
+static int g_hot, g_pressed, g_scroll, g_content_h, g_scroll_max;
+static int g_focus, g_kbd;           /* build 35: the thing the keyboard is on, and whether to show that (only after Tab or an arrow key was used) */
+#ifdef PSO_SHOT
+static int g_demo;                   /* test build: the launcher with made-up states (no server, no game files, its own settings folder) */
+static int g_robot;                  /* test build: a script moves the mouse and presses keys; the clock is the script's */
+static double g_fake_now = -1;       /* test build: the time, when it is not the real one */
+static int g_live;                   /* test build: the script runs in the real window on the screen (the real mouse and keys do nothing in it) */
+#else
+#define g_demo 0
+#define g_robot 0
+#endif
+static int g_have_dir; static double g_free_gb = -1;      /* the game folder is there; free room on its drive (looked at once a second, not for every frame) */
+static void slow_facts(void) {
+    wchar_t root[4] = { g_game[0], L':', L'\\', 0 }; ULARGE_INTEGER fb;
+    if (g_demo) return;                                                  /* (the made-up launcher keeps its made-up facts) */
+    g_have_dir = GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES;
+    g_free_gb = (g_game[1] == L':' && GetDiskFreeSpaceExW(root, &fb, NULL, NULL)) ? (double)fb.QuadPart / 1073741824.0 : -1;
+}
 static double g_speed;
 static LONGLONG g_last_done;
-static float g_spin;                 /* update-arrow angle (degrees) */
+static float g_spin;                 /* the busy sign's angle (degrees) */
 static int spinning(void) { return g_state == ST_DOWNLOADING || g_state == ST_CHECKING || g_state == ST_CONNECTING || g_state == ST_WAITING; }
+static POINT g_mouse = { -10000, -10000 }; static int g_mouse_in;
 
-/* ------------------------------------------------------------ movement: the opening and the dot field */
+/* ------------------------------------------------------------ time and movement */
 static double now_s(void) {
     static LARGE_INTEGER f, t0; LARGE_INTEGER t;
+#ifdef PSO_SHOT
+    if (g_fake_now >= 0) return g_fake_now;
+#endif
     if (!f.QuadPart) { QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0); }
     QueryPerformanceCounter(&t); return (double)(t.QuadPart - t0.QuadPart) / (double)f.QuadPart;
 }
-#define INTRO_END 2.40                /* seconds: logo in, name in, logo flies to its place, the panels rise */
-#define OUTRO_END 0.44                /* closing: the panels sink away one after the other while the window fades */
+#define INTRO_END 1.90                /* seconds: logo in, name in, logo flies to its place, the parts rise */
+#define OUTRO_END 0.40                /* closing: the parts sink away one after the other while the window fades */
 static int g_motion = 1, g_intro_on, g_outro_on; static double g_intro0, g_outro0, g_shot_out = -1;
 static double outro_t(void) { return g_shot_out >= 0 ? g_shot_out : now_s() - g_outro0; }
 static double g_shot_t = -1;          /* preview builds only: a fixed moment of the opening */
@@ -1156,50 +1199,120 @@ static double intro_t(void) { return g_shot_t >= 0 ? g_shot_t : g_intro_on ? now
 static float ease(double p) { if (p <= 0) return 0; if (p >= 1) return 1; double q = 1 - p; return (float)(1 - q * q * q * q); }
 static float seg(double t, double start, double dur) { return ease((t - start) / dur); }
 
-typedef struct { float bx, by, x, y, sp, sz, ph; } Dot;     /* not drawn since build 31 */
-static Dot *g_dots; static int g_ndots; static float g_wave;
-static POINT g_mouse = { -10000, -10000 }; static int g_mouse_in;
-static float frnd(void) { static uint32_t z = 2463534242u; z ^= z << 13; z ^= z >> 17; z ^= z << 5; return (float)(z & 0xFFFFFF) / 16777216.0f; }
-static void dots_setup(void) {
-    int gap = S(38), n = (L.W / gap + 2) * (L.H / gap + 2), k = 0;
-    if (n <= 0 || n > 20000) { g_ndots = 0; return; }
-    Dot *d = realloc(g_dots, sizeof(Dot) * n); if (!d) { g_ndots = 0; return; }
-    g_dots = d;
-    for (; k < n; k++) { Dot *p = &g_dots[k]; p->bx = p->x = frnd() * (float)L.W; p->by = p->y = frnd() * (float)L.H;
-        p->sz = frnd(); p->sp = (float)S(18) + (float)S(46) * p->sz; p->ph = frnd() * 6.2832f; }
-    g_ndots = k;
+/* build 35: nothing jumps. Every thing that can be pointed at has three values that travel between 0 and 1 - the mouse is
+ * over it, it is held down, the keyboard is on it - and the looks draw from those, so a button lights up and settles
+ * instead of switching. The same for the switches' knobs, the picker's mark, Settings arriving, the notes scrolling, the
+ * download bar and the two numbers of the server. With Animations off (ours or Windows' own) they simply are where they
+ * should be. Nothing here ever waits: a click acts at once, the values only follow. */
+static float av_hot[HOT_COUNT], av_dn[HOT_COUNT], av_foc[HOT_COUNT], av_tog[2], av_sel[NTHEMES], av_set, av_prog, av_scroll, av_thumb, av_num[2] = { -1, -1 };
+static double g_state_t0 = -100, g_pulse_t0 = -100, g_theme_t0 = -100, g_scroll_t0 = -100, g_num_t0 = -100;
+static double g_click_t0 = -100; static POINT g_click;                  /* when and where the mouse was last pressed (a look may answer it with light; nothing else reads it) */
+static int g_anim_busy = 1;           /* something is still on its way: frames are needed */
+static void kick(void) { g_anim_busy = 1; }
+static double g_amb_t = 2.0, g_fx_since = -100.0;      /* the clock of a look's own slow movement (it stands still with Animations off); when it may begin to show */
+static int g_fx_dyn = 1;              /* 0 = a look's fx draws only its slow movement, not the busy sign and the like (while the window closes) */
+static int hits(const RECT *a, const RECT *clip) { RECT t; return !clip || IntersectRect(&t, a, clip); }
+static void *graphics_on(HDC m) {
+    void *G; GdipCreateFromHDC(m, &G); GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4); GdipSetInterpolationMode(G, 7); return G;
 }
-static void dots_step(double dt) {                                      /* snow: falls, sways, and the flakes lean away from the mouse */
-    float amp = (float)S(14), reach = (float)S(170), push = (float)S(55);
-    float follow = 1.0f - expf(-6.0f * (float)dt);
-    g_wave += 0.9f * (float)dt;
-    for (int i = 0; i < g_ndots; i++) { Dot *p = &g_dots[i];
-        p->by += p->sp * (float)dt;
-        if (p->by > (float)L.H + (float)S(20)) { p->by -= (float)L.H + (float)S(40); p->bx = frnd() * (float)L.W; p->y = p->by; p->x = p->bx; }
-        float tx = p->bx + sinf(g_wave * (0.6f + 0.5f * p->sz) + p->ph) * amp, ty = p->by;
-        if (g_mouse_in) { float dx = (float)g_mouse.x - tx, dy = (float)g_mouse.y - ty, d = sqrtf(dx * dx + dy * dy);
-            if (d < reach && d > 0.01f) { float f = (reach - d) / reach, e = f * f * (3 - 2 * f); tx -= dx / d * e * push; ty -= dy / d * e * push; } }
-        p->x += (tx - p->x) * follow; p->y = p->y + (ty - p->y) * follow; if (fabsf(ty - p->y) > (float)S(60)) p->y = ty; }
+
+/* ------------------------------------------------------------ what the launcher knows, as the looks show it */
+static int g_unin_left;                                                  /* in this run an uninstall left files behind (in use): it can be pressed again */
+static int uninstall_possible(void) {
+    int st = g_state;
+    return (g_installed_once || g_unin_left) && !g_updating && !g_monitoring && !g_play_pending
+        && (st == ST_READY || st == ST_NEED || st == ST_OFFLINE || st == ST_ERROR || st == ST_WAITING);
 }
-/* The dots and the opening's soft light are written straight into the frame's pixels: a few hundred tiny soft discs
- * cost next to nothing this way, and they can sit between two pixels, so slow movement stays smooth.
- * px = the frame (32-bit, top row first), hide = the boxes that cover the background (the panels). */
+static const wchar_t *btn_text(void) {
+    switch (g_state) {
+    case ST_CONNECTING: return L"CONNECTING";
+    case ST_CHECKING:   return L"CHECKING";
+    case ST_NEED:       return g_installed_once ? L"UPDATE" : L"INSTALL";
+    case ST_DOWNLOADING:return L"DOWNLOADING";
+    case ST_READY:      return L"PLAY";
+    case ST_RUNNING:    return L"RUNNING";
+    case ST_WAITING:    return L"WAITING";
+    default:            return L"RETRY";
+    }
+}
+static int btn_enabled(void) { return !g_updating && (g_state == ST_NEED || g_state == ST_READY || g_state == ST_OFFLINE || g_state == ST_ERROR || g_state == ST_WAITING); }
+/* does this thing answer to the mouse and the keyboard right now */
+static int item_live(int it) {
+    switch (it) {
+    case HOT_NONE: case HOT_SOUT: return 0;
+    case HOT_PLAY: return btn_enabled();
+    case HOT_CHANGE: return loc_shown() && g_state == ST_NEED && !g_updating;
+    case HOT_SFOLDER: return g_have_dir;
+    case HOT_SUNIN: return uninstall_possible();
+    default: return 1; }
+}
+enum { IC_PLAY, IC_INSTALL, IC_ARROW, IC_BUSY, IC_RUNNING };            /* the main button's sign */
+typedef struct {
+    int st, en, busy, kind, icon;        /* kind: 0 = go (Play, Install), 1 = Update, 2 = quiet (busy, Retry) */
+    int mode;                            /* what the play bar tells: 0 = last played and play time, 1 = the download, 2 = where the game will be installed */
+    int on, conn, steam, can_change, have_dir, can_unin, ver, empty, loading;
+    const wchar_t *btn, *acct2, *srv, *unin_sub;
+    double fr, free_gb;
+    wchar_t status[256], sp[96], amt[64], pct[16], loc[96], last[64], hours[64], num[2][16], vtxt[32], name[64], foot[160];
+} View;
+static void view_get(View *v) {
+    memset(v, 0, sizeof *v);
+    EnterCriticalSection(&g_cs);
+    v->st = g_state; wcsncpy(v->status, g_status, 255); v->empty = !g_notes || !g_notes[0]; v->loading = !g_notes && (g_state == ST_CONNECTING);
+    LeaveCriticalSection(&g_cs);
+    int st = v->st;
+    v->en = btn_enabled(); v->btn = btn_text();
+    v->busy = st == ST_RUNNING || st == ST_DOWNLOADING || st == ST_CHECKING || st == ST_CONNECTING;
+    v->kind = (st == ST_READY || (st == ST_NEED && !g_installed_once)) ? 0 : (st == ST_NEED) ? 1 : 2;
+    v->icon = st == ST_READY ? IC_PLAY : st == ST_RUNNING ? IC_RUNNING : (st == ST_NEED && !g_installed_once) ? IC_INSTALL : spinning() ? IC_BUSY : IC_ARROW;
+    v->mode = (st == ST_DOWNLOADING || (st == ST_NEED && g_done > 0)) ? 1 : loc_shown() ? 2 : 0;
+    if (v->mode == 1) {
+        LONGLONG done = g_done, total = g_total; double fr = total ? (double)done / (double)total : 0; if (fr > 1) fr = 1; if (fr < 0) fr = 0;
+        v->fr = fr;
+        if (st == ST_DOWNLOADING && g_speed > 1) { double left = (double)(total - done) / g_speed;
+            if (left < 60) swprintf(v->sp, 96, L"%.1f MB/s  \x2022  %d sec left", g_speed / 1048576.0, (int)left + 1);
+            else swprintf(v->sp, 96, L"%.1f MB/s  \x2022  %d min left", g_speed / 1048576.0, (int)(left / 60) + 1); }
+        swprintf(v->amt, 64, L"%.2f / %.2f GB", (double)done / 1073741824.0, (double)total / 1073741824.0);
+        swprintf(v->pct, 16, L"%d%%", (int)(fr * 100));
+    }
+    v->free_gb = -1; wcscpy(v->loc, L"INSTALL LOCATION");
+    if (v->mode == 2) { v->free_gb = g_free_gb; if (g_free_gb >= 0) swprintf(v->loc, 96, L"INSTALL LOCATION  \x2022  %.0f GB FREE", g_free_gb);
+        v->can_change = st == ST_NEED && !g_updating; }
+    v->steam = g_steam.ok; wcsncpy(v->name, g_steam.name, 63);
+    if (g_steam.ok) fmt_last(g_steam.last_played, v->last, 64); else wcscpy(v->last, L"\x2014");
+    if (g_steam.ok && g_steam.minutes >= 0) fmt_hours(g_steam.minutes, v->hours, 64); else wcscpy(v->hours, L"\x2014");
+    v->acct2 = st == ST_RUNNING ? L"In game" : L"Your Steam account";
+    v->on = g_online && st != ST_OFFLINE; v->conn = st == ST_CONNECTING;
+    v->srv = v->on ? L"ONLINE" : v->conn ? L"CONNECTING" : L"OFFLINE";
+    {   int val[2] = { g_lobbies, g_players };
+        for (int i = 0; i < 2; i++) { if (val[i] < 0) wcscpy(v->num[i], L"\x2014"); else swprintf(v->num[i], 16, L"%d", av_num[i] < 0 ? val[i] : (int)(av_num[i] + 0.5f)); } }
+    v->ver = g_version; if (g_version) swprintf(v->vtxt, 32, L"VERSION %d", g_version);
+    v->have_dir = g_have_dir;
+    v->can_unin = uninstall_possible();
+    v->unin_sub = v->can_unin ? (g_unin_left && !g_installed_once ? L"Some files were in use and are still there. Close what uses them, then press Uninstall again."
+                                                                  : L"Deletes the game files from this PC. Your launcher settings stay.")
+                              : !g_installed_once ? L"The game isn't installed on this PC."
+                              : L"Not while the game is running or its files are being checked or downloaded.";
+    {   static wchar_t fpw[24]; if (!fpw[0]) { unsigned char d[32]; char hx[65]; if (sha256_buf(FILES_PUB, 64, d)) { hex_of(d, 8, hx);
+            for (int i = 0, k = 0; i < 16; i++) { if (i && !(i % 4)) fpw[k++] = L' '; fpw[k++] = (wchar_t)toupper((unsigned char)hx[i]); fpw[k] = 0; } } }
+        swprintf(v->foot, 160, L"Launcher build %d  \x2022  Updates approved by " APPROVER_NAME L"  \x2022  key %ls", PSO_BUILD, fpw); }
+}
+/* the words of the Settings card (the same in every look) */
+static const wchar_t *SET_T[2] = { L"Keep the launcher open while playing", L"Animations" };
+static const wchar_t *SET_S[2] = { L"Off: the launcher hides when the game starts and comes back when you close the game.",
+                                   L"The opening and closing, and everything that moves in the window." };
+static int set_on(int i) { return i ? g_anim_pref : g_stay_open; }
+/* the look whose name the Settings card shows: the one under the mouse or the keyboard, otherwise the one in use */
+static int theme_shown(void) {
+    if (g_hot >= HOT_THEME && g_hot <= HOT_THEME_LAST) return g_hot - HOT_THEME;
+    if (g_kbd && g_focus >= HOT_THEME && g_focus <= HOT_THEME_LAST) return g_focus - HOT_THEME;
+    return g_theme;
+}
+
 static void px_add(uint32_t *q, int v) {
     uint32_t c = *q; int b = (int)(c & 255) + v, g = (int)((c >> 8) & 255) + v, r = (int)((c >> 16) & 255) + v;
     if (b > 255) b = 255; if (g > 255) g = 255; if (r > 255) r = 255;
     *q = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
-}
-static void dots_px(uint32_t *px, int W, int H, float alpha, const RECT *hide, int nhide) {
-    if (!px || alpha <= 0.01f || !g_ndots) return;
-    float r0 = 0.55f + 0.55f * (float)g_dpi / 96.0f; int pad = (int)(r0 * 2.6f) + 2;
-    for (int i = 0; i < g_ndots; i++) { float fx = g_dots[i].x, fy = g_dots[i].y, r = r0 * (0.8f + 1.6f * g_dots[i].sz), lum = (95.0f + 110.0f * g_dots[i].sz) * alpha; int x = (int)fx, y = (int)fy, in = 0;
-        if (x < pad || y < pad || x >= W - pad || y >= H - pad) continue;
-        for (int k = 0; k < nhide && !in; k++) in = x >= hide[k].left - pad && x < hide[k].right + pad && y >= hide[k].top - pad && y < hide[k].bottom + pad;
-        if (in) continue;
-        for (int yy = y - pad + 1; yy <= y + pad; yy++) for (int xx = x - pad + 1; xx <= x + pad; xx++) {
-            float dx = (float)xx + 0.5f - fx, dy = (float)yy + 0.5f - fy, cov = r + 0.5f - sqrtf(dx * dx + dy * dy);
-            if (cov <= 0) continue; if (cov > 1) cov = 1;
-            px_add(px + (size_t)yy * W + xx, (int)(lum * cov + 0.5f)); } }
 }
 static void glow_px(uint32_t *px, int W, int H, float cx, float cy, float R, float peak) {      /* a soft round light, brightest in the middle */
     if (!px || peak < 0.5f || R < 2) return;
@@ -1210,7 +1323,6 @@ static void glow_px(uint32_t *px, int W, int H, float cx, float cy, float R, flo
 }
 
 /* circular "refresh" arrow, rotated by deg, centred at cx,cy */
-typedef struct { float X, Y; } GpPointF;
 static void draw_update_arrow(void *G, float cx, float cy, float r, float deg, DWORD col) {
     void *pen; GdipCreatePen1(col, r * 0.30f, 2, &pen);
     GdipSetPenStartCap(pen, 2); GdipSetPenEndCap(pen, 0);
@@ -1226,21 +1338,6 @@ static void draw_update_arrow(void *G, float cx, float cy, float r, float deg, D
                         { ex - nx * hw - tx * hl * 0.15f, ey - ny * hw - ty * hl * 0.15f } };
     void *br; GdipCreateSolidFill(col, &br); GdipFillPolygon(G, br, tri, 3, 0); GdipDeleteBrush(br);
 }
-
-static const wchar_t *btn_text(void) {
-    switch (g_state) {
-    case ST_CONNECTING: return L"CONNECTING";
-    case ST_CHECKING:   return L"CHECKING";
-    case ST_NEED:       return g_installed_once ? L"UPDATE" : L"INSTALL";
-    case ST_DOWNLOADING:return L"DOWNLOADING";
-    case ST_READY:      return L"PLAY";
-    case ST_RUNNING:    return L"RUNNING";
-    case ST_WAITING:    return L"WAITING";
-    default:            return L"RETRY";
-    }
-}
-static int btn_enabled(void) { return !g_updating && (g_state == ST_NEED || g_state == ST_READY || g_state == ST_OFFLINE || g_state == ST_ERROR || g_state == ST_WAITING); }
-
 static void hgrad(void *G, int x, int y, int w, int h, DWORD left, DWORD right) {
     if (w <= 0) return;
     void *b; GpPointI a = { x - 1, y }, z = { x + w + 1, y };
@@ -1252,230 +1349,43 @@ static void rr_grad_dir(void *G, int x, int y, int w, int h, int r, DWORD from, 
     void *p = rr_path(x, y, w, h, r), *b; GpPointI a = { x - 1, y }, z = { x + w + 1, y };
     GdipCreateLineBrushI(&a, &z, from, to, 0, &b); GdipFillPath(G, b, p); GdipDeleteBrush(b); GdipDeletePath(p);
 }
-/* a panel: one flat fill and one hairline (the look of builds 30-32) */
-static void glass(void *G, RECT r, int rad) {
-    int w = r.right - r.left, h = r.bottom - r.top;
-    rr_fill(G, r.left, r.top, w, h, rad, XA(255, TH->panel));
-    rr_line(G, r.left, r.top, w, h, rad, XA(26, TH->edge));
-}
-/* the theme's accent as a fill: st 0 = as it is, 1 = the mouse is over it, 2 = held down */
-static void acc_fill(void *G, int x, int y, int w, int h, int r, int st) {
-    const Theme *t = TH; DWORD a = st == 2 ? t->acc_dn : st ? t->acc_hot : t->acc, b = st == 2 ? t->acc2_dn : st ? t->acc2_hot : t->acc2;
-    if (a == b) rr_fill(G, x, y, w, h, r, XA(255, a)); else rr_grad_dir(G, x, y, w, h, r, XA(255, a), XA(255, b), 1);
-}
 static void dot(void *G, int x, int y, int d, DWORD c) { void *b; GdipCreateSolidFill(c, &b); GdipFillEllipseI(G, b, x, y, d, d); GdipDeleteBrush(b); }
-
-/* ------------------------------------------------------------ pieces */
-static int g_title_w;                /* how wide the title came out */
-static void title_logo_rect(RECT *o) { RECT t = L.title; int h = t.bottom - t.top, lg = S(20); SetRect(o, t.left + S(12), t.top + (h - lg) / 2, t.left + S(12) + lg, t.top + (h - lg) / 2 + lg); }
-static void draw_title(HDC m, void *G) {
-    if (SK) { sy_title(m, G); return; }
-    RECT t = L.title, lr; int h = t.bottom - t.top, sp = S(2);
-    int w1 = text_w_sp(m, f_title, L"PSO UE4", sp), w2 = text_w_sp(m, f_title, L"LAUNCHER", sp);
-    title_logo_rect(&lr);
-    int lg = lr.right - lr.left, tx = lr.right + S(10), w = (tx - t.left) + w1 + S(8) + w2 + S(18);
-    g_title_w = w;
-    EnterCriticalSection(&g_imgcs);
-    if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
-    LeaveCriticalSection(&g_imgcs);
-    text_sp(m, f_title, C_INK, tx, t.top, w1 + S(8), h, L"PSO UE4", DT_SINGLELINE | DT_VCENTER, sp);
-    text_sp(m, f_title, C_DIM, tx + w1 + S(8), t.top, w2 + S(8), h, L"LAUNCHER", DT_SINGLELINE | DT_VCENTER, sp);
+static COLORREF fade_col(COLORREF c, float a) {                       /* a colour on the window's own colour at strength a */
+    DWORD bg = TH->bg; int br = (int)((bg >> 16) & 255), bgn = (int)((bg >> 8) & 255), bb = (int)(bg & 255);
+    int r = br + (int)((GetRValue(c) - br) * a), g = bgn + (int)((GetGValue(c) - bgn) * a), b = bb + (int)((GetBValue(c) - bb) * a);
+    return RGB(r, g, b);
 }
 
-/* settings, minimize, close: three small square buttons at the right end of the title bar */
-static void draw_window_buttons(void *G) {
-    if (SK) { sy_window_buttons(G); return; }
-    RECT bs[3] = { L.gear, L.bmin, L.bclose }; int ids[3] = { HOT_GEAR, HOT_MIN, HOT_CLOSE };
-    for (int i = 0; i < 3; i++) {
-        RECT r = bs[i]; int w = r.right - r.left, h = r.bottom - r.top, hot = g_hot == ids[i];
-        DWORD bgc = hot ? (i == 2 ? ARGB(255, 255, 59, 59) : XA(255, TH->off)) : XA(255, TH->panel);
-        rr_fill(G, r.left, r.top, w, h, h / 2, bgc);
-        rr_line(G, r.left, r.top, w, h, h / 2, XA(hot ? 70 : 26, TH->edge));
-        void *pen; GdipCreatePen1(ARGB(hot ? 255 : 200, 255, 255, 255), (float)S(2) * 0.7f, 2, &pen);
-        int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4);
-        if (i == 0) {        /* settings: two sliders */
-            int q = S(6); GdipDrawLineI(G, pen, cx - q, cy - S(3), cx + q, cy - S(3)); GdipDrawLineI(G, pen, cx - q, cy + S(3), cx + q, cy + S(3));
-            dot(G, cx + S(1), cy - S(6), S(6), ARGB(255, 255, 255, 255)); dot(G, cx + S(2) + 1, cy - S(5) + 1, S(4) - 2, bgc);
-            dot(G, cx - S(6), cy, S(6), ARGB(255, 255, 255, 255)); dot(G, cx - S(5) + 1, cy + S(1) + 1, S(4) - 2, bgc);
-        }
-        else if (i == 1) GdipDrawLineI(G, pen, cx - k, cy, cx + k, cy);
-        else { GdipDrawLineI(G, pen, cx - k, cy - k, cx + k, cy + k); GdipDrawLineI(G, pen, cx - k, cy + k, cx + k, cy - k); }
-        GdipDeletePen(pen);
-    }
-}
-
-/* the main button: flat, in the theme's colour = go (Play, Install, Update); a quiet outline = busy or Retry */
-static int g_arrow_on; static float g_arrow_cx, g_arrow_cy; static DWORD g_arrow_col;
-static void draw_play_button(HDC m, void *G) {
-    g_arrow_on = 0;
-    RECT r = L.play; int w = r.right - r.left, h = r.bottom - r.top, en = btn_enabled(), rad = h / 2;
-    int hot = en && g_hot == HOT_PLAY, down = hot && g_pressed == HOT_PLAY;
-    int busy = g_state == ST_RUNNING || g_state == ST_DOWNLOADING || g_state == ST_CHECKING || g_state == ST_CONNECTING;
-    int kind = (g_state == ST_READY || (g_state == ST_NEED && !g_installed_once)) ? 0 : (g_state == ST_NEED) ? 1 : 2;
-    COLORREF tc; DWORD ic;
-    if (kind == 0 || kind == 1) {
-        acc_fill(G, r.left, r.top, w, h, rad, down ? 2 : hot ? 1 : 0);
-        tc = XC(TH->btn_text); ic = XA(255, TH->btn_text);
-    } else {
-        rr_fill(G, r.left, r.top, w, h, rad, XA(en ? (down ? 14 : hot ? 34 : 16) : 8, TH->edge));
-        rr_line(G, r.left, r.top, w, h, rad, XA(en ? (hot ? 90 : 50) : 26, TH->edge));
-        tc = (en || busy) ? C_INK : C_DIM; ic = (en || busy) ? XA(255, TH->text) : inka(255, 161, 161, 170);
-    }
-    const wchar_t *t = btn_text();
-    HFONT f = wcslen(t) > 8 ? f_btn2 : f_btn; int sp = S(1), cy = r.top + h / 2;
-    int tw = text_w_sp(m, f, t, sp);
-    if (g_state == ST_READY || g_state == ST_RUNNING) {
-        int iw = S(g_state == ST_RUNNING ? 15 : 13), gap = S(12), x0 = r.left + (w - (iw + gap + tw)) / 2;
-        void *b; GdipCreateSolidFill(ic, &b);
-        if (g_state == ST_RUNNING) {         /* two bars = in game */
-            GdipFillRectangleI(G, b, x0, cy - S(8), S(5), S(16)); GdipFillRectangleI(G, b, x0 + S(10), cy - S(8), S(5), S(16));
-        } else {
-            GpPointI tri[3] = { { x0, cy - S(8) }, { x0, cy + S(8) }, { x0 + iw, cy } };
-            GdipFillPolygonI(G, b, tri, 3, 0);
-        }
-        GdipDeleteBrush(b);
-        text_sp(m, f, tc, x0 + iw + gap, r.top, tw + S(8), h, t, DT_LEFT | DT_VCENTER | DT_SINGLELINE, sp);
-    } else {
-        int iw = S(18), gap = S(10), x0 = r.left + (w - (iw + gap + tw)) / 2;      /* arrow + text (the arrow turns while working) */
-        g_arrow_on = 1; g_arrow_cx = (float)(x0 + iw / 2); g_arrow_cy = (float)cy; g_arrow_col = ic;
-        if (!spinning()) draw_update_arrow(G, g_arrow_cx, g_arrow_cy, (float)S(7), 0.0f, ic);      /* while it turns it is drawn per frame, see compose() */
-        text_sp(m, f, tc, x0 + iw + gap, r.top, tw + S(8), h, t, DT_LEFT | DT_VCENTER | DT_SINGLELINE, sp);
-    }
-}
-
-static void icon_clock(void *G, int x, int y) {
-    void *pen; GdipCreatePen1(inka(255, 161, 161, 170), (float)S(2) * 0.8f, 2, &pen);
-    GdipDrawEllipseI(G, pen, x, y, S(24), S(24));
-    GdipDrawLineI(G, pen, x + S(12), y + S(6), x + S(12), y + S(12));
-    GdipDrawLineI(G, pen, x + S(12), y + S(12), x + S(17), y + S(15));
-    GdipDeletePen(pen);
-}
-static void icon_calendar(void *G, int x, int y) {
-    void *pen; GdipCreatePen1(inka(255, 161, 161, 170), (float)S(2) * 0.8f, 2, &pen);
-    void *p = rr_path(x, y + S(3), S(24), S(21), S(5)); GdipDrawPath(G, pen, p); GdipDeletePath(p);
-    GdipDrawLineI(G, pen, x, y + S(10), x + S(24), y + S(10));
-    GdipDrawLineI(G, pen, x + S(7), y, x + S(7), y + S(6)); GdipDrawLineI(G, pen, x + S(17), y, x + S(17), y + S(6));
-    GdipDeletePen(pen);
-}
-static void icon_folder(void *G, int x, int y) {
-    void *pen; GdipCreatePen1(inka(255, 161, 161, 170), (float)S(2) * 0.8f, 2, &pen);
-    void *p = rr_path(x, y + S(5), S(24), S(18), S(4)); GdipDrawPath(G, pen, p); GdipDeletePath(p);
-    GdipDrawLineI(G, pen, x + S(3), y + S(5), x + S(3), y + S(2)); GdipDrawLineI(G, pen, x + S(3), y + S(2), x + S(10), y + S(2)); GdipDrawLineI(G, pen, x + S(10), y + S(2), x + S(13), y + S(5));
-    GdipDeletePen(pen);
-}
-static void vsep(void *G, int x, int y, int h) {
-    void *b; GdipCreateSolidFill(XA(22, TH->edge), &b); GdipFillRectangleI(G, b, x, y, 1, h); GdipDeleteBrush(b);
-}
-
-/* the play bar: the main button; then what there is to say - the download while one runs, where the game will be installed
- * before the first install, otherwise last played and play time; and at the right end the Steam account */
-static void draw_action(HDC m, void *G) {
-    if (SK) { sy_action(m, G); return; }
-    glass(G, L.act, S(22));
-    draw_play_button(m, G);
-    int ay = L.act.top - S(6), sx = L.play.right + S(32), right_limit = L.act.right - S(274), lsp = S(1);
+/* ------------------------------------------------------------ patch notes
+ * First line = title, "- " / "* " lines = points, an empty line = a little room. Each look gives its own fonts, colours,
+ * distances and the sign in front of a point. measure = 1 only returns the height. */
+typedef struct { HFONT title, body; COLORREF c_title, c_body; int gap_title, gap_line, gap_blank, indent;
+                 void (*bullet)(void *G, int x, int y, int lh); } NoteStyle;
+static int notes_text(HDC m, void *G, const NoteStyle *ns, int x, int y, int w, int measure) {
     EnterCriticalSection(&g_cs);
-    if (g_state == ST_DOWNLOADING || (g_state == ST_NEED && g_done > 0)) {
-        double fr = g_total ? (double)g_done / g_total : 0; if (fr > 1) fr = 1;
-        int pw = right_limit - S(22) - sx;
-        wchar_t sp[96] = L"";
-        if (g_state == ST_DOWNLOADING && g_speed > 1) {
-            double left = (g_total - g_done) / g_speed;
-            if (left < 60) swprintf(sp, 96, L"%.1f MB/s  \x2022  %d sec left", g_speed / 1048576.0, (int)left + 1);
-            else swprintf(sp, 96, L"%.1f MB/s  \x2022  %d min left", g_speed / 1048576.0, (int)(left / 60) + 1);
-        }
-        int spw = sp[0] ? text_w(m, f_small, sp) + S(14) : 0;               /* the file name stops where the speed begins */
-        text(m, f_valb, C_INK, sx, ay + S(22), pw - spw, S(24), g_status, DT_SINGLELINE | DT_END_ELLIPSIS);
-        text(m, f_small, C_DIM, sx, ay + S(25), pw, S(20), sp, DT_SINGLELINE | DT_RIGHT);
-        rr_fill(G, sx, ay + S(55), pw, S(6), S(3), XA(255, TH->off));
-        int fw = (int)(pw * fr); if (fw > 0 && fw < S(6)) fw = S(6);
-        if (fw > 0) acc_fill(G, sx, ay + S(55), fw, S(6), S(3), 0);
-        wchar_t t[96]; swprintf(t, 96, L"%.2f / %.2f GB   %d%%", g_done / 1073741824.0, g_total / 1073741824.0, (int)(fr * 100));
-        text(m, f_small, C_DIM, sx, ay + S(70), pw, S(20), t, DT_SINGLELINE);
-    } else if (loc_shown()) {
-        /* where the game will be installed, and a way to choose another place */
-        int col = sx, can = g_state == ST_NEED, hot = can && g_hot == HOT_CHANGE, down = hot && g_pressed == HOT_CHANGE, tw = L.change.left - S(14) - (col + S(38));
-        wchar_t lbl[96] = L"INSTALL LOCATION", root[4] = { g_game[0], L':', L'\\', 0 }; ULARGE_INTEGER fr;
-        if (g_game[1] == L':' && GetDiskFreeSpaceExW(root, &fr, NULL, NULL)) swprintf(lbl, 96, L"INSTALL LOCATION  \x2022  %.0f GB FREE", fr.QuadPart / 1073741824.0);
-        vsep(G, col - S(16), L.act.top + S(20), S(48));
-        icon_folder(G, col, ay + S(38));
-        text_sp(m, f_lbl, C_LBL, col + S(38), ay + S(30), tw, S(18), lbl, DT_SINGLELINE | DT_END_ELLIPSIS, lsp);
-        text(m, f_valb, C_INK, col + S(38), ay + S(49), tw, S(24), g_game, DT_SINGLELINE | DT_PATH_ELLIPSIS);
-        RECT c = L.change; int cw = c.right - c.left, ch = c.bottom - c.top;
-        rr_fill(G, c.left, c.top, cw, ch, ch / 2, XA(can ? (down ? 14 : hot ? 40 : 18) : 8, TH->edge));
-        rr_line(G, c.left, c.top, cw, ch, ch / 2, XA(can ? (hot ? 100 : 54) : 24, TH->edge));
-        text_sp(m, f_lbl, can ? C_INK : C_LBL, c.left + S(1), c.top, cw, ch, L"CHANGE", DT_CENTER | DT_VCENTER | DT_SINGLELINE, S(1));
-    } else {
-        wchar_t v[64], v2[64]; int col = sx, colw = S(160), room, need;
-        if (g_steam.ok) fmt_last(g_steam.last_played, v, 64); else wcscpy(v, L"\x2014");
-        if (g_steam.ok && g_steam.minutes >= 0) fmt_hours(g_steam.minutes, v2, 64); else wcscpy(v2, L"\x2014");
-        room = right_limit - S(10) - text_w(m, f_val, v2) - S(38) - (sx + S(38));      /* how wide the first column may be so that the second still fits (a narrow window) */
-        need = text_w(m, f_val, v) + S(24); if (need < S(112)) need = S(112);
-        if (colw > room) colw = room; if (colw < need) colw = need;
-        vsep(G, col - S(16), L.act.top + S(20), S(48));
-        icon_calendar(G, col, ay + S(38));
-        text_sp(m, f_lbl, C_LBL, col + S(38), ay + S(30), colw, S(18), L"LAST PLAYED", DT_SINGLELINE, lsp);
-        text(m, f_val, C_INK, col + S(38), ay + S(48), colw, S(28), v, DT_SINGLELINE | DT_END_ELLIPSIS);
-        col += S(38) + colw;
-        room = right_limit - S(10) - (col + S(38)); if (room > S(220)) room = S(220);      /* (the value ends before the Steam account) */
-        vsep(G, col - S(16), L.act.top + S(20), S(48));
-        icon_clock(G, col, ay + S(38));
-        text_sp(m, f_lbl, C_LBL, col + S(38), ay + S(30), room, S(18), L"PLAY TIME", DT_SINGLELINE, lsp);
-        text(m, f_val, C_INK, col + S(38), ay + S(48), room, S(28), v2, DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
-    LeaveCriticalSection(&g_cs);
-
-    /* the Steam account */
-    int ax = L.act.right - S(252), avy = L.act.top + S(21), av = S(46);
-    vsep(G, ax - S(22), L.act.top + S(20), S(48));
-    if (g_steam.ok) {
-        dot(G, ax - S(3), avy - S(3), av + S(6), XA(70, TH->edge));
-        dot(G, ax - S(1), avy - S(1), av + S(2), XA(255, TH->panel));
-        void *clip; GdipCreatePath(0, &clip); GdipAddPathEllipseI(clip, ax, avy, av, av);
-        GdipSetClipPath(G, clip, 0);
-        void *ph; GdipCreateSolidFill(XA(255, TH->off), &ph); GdipFillEllipseI(G, ph, ax, avy, av, av); GdipDeleteBrush(ph);
-        EnterCriticalSection(&g_imgcs); draw_img(G, g_avatar, ax, avy, av, av); LeaveCriticalSection(&g_imgcs);
-        GdipResetClip(G); GdipDeletePath(clip);
-        text(m, f_valb, C_INK, ax + av + S(14), avy + S(2), S(180), S(24), g_steam.name, DT_SINGLELINE | DT_END_ELLIPSIS);
-        dot(G, ax + av + S(15), avy + S(33), S(7), ARGB(255, 120, 226, 140));
-        text(m, f_small, C_DIM, ax + av + S(28), avy + S(27), S(160), S(20), g_state == ST_RUNNING ? L"In game" : L"Your Steam account", DT_SINGLELINE);
-    } else {
-        text(m, f_valb, C_DIM, ax, avy + S(2), S(240), S(24), L"Steam not found", DT_SINGLELINE);
-        text(m, f_small, C_LBL, ax, avy + S(28), S(240), S(20), L"Open Steam to see your stats", DT_SINGLELINE);
-    }
-}
-
-/* patch notes: first line = title, "- " / "* " lines = bullets. measure=1 only returns height */
-static int draw_notes_text(HDC m, int x, int y, int w, int measure) {
-    EnterCriticalSection(&g_cs);
-    const wchar_t *s = g_notes && g_notes[0] ? g_notes : L"No patch notes yet.";
+    const wchar_t *s = g_notes && g_notes[0] ? g_notes : L"";
     int cy = y, first = 1;
     while (*s) {
         const wchar_t *e = s; while (*e && *e != L'\r' && *e != L'\n') e++;
         int n = (int)(e - s);
         wchar_t line[2048]; if (n > 2047) n = 2047; wcsncpy(line, s, n); line[n] = 0;
         wchar_t *t = line; while (*t == L' ') t++;
-        if (!*t) cy += S(10);
+        if (!*t) cy += ns->gap_blank;
         else {
             int bullet = (t[0] == L'-' || t[0] == L'*' || t[0] == 0x2022) && t[1] == L' ';
-            HFONT f = SK ? (first ? k_h2 : k_text) : first ? f_h2 : f_text;
-            int ix = bullet ? S(20) : 0;
+            HFONT f = first ? ns->title : ns->body;
+            int ix = bullet ? ns->indent : 0;
             const wchar_t *body = bullet ? t + 2 : t;
             RECT r = { x + ix, cy, x + w, cy + 10000 };
             SelectObject(m, f);
             DrawTextW(m, body, -1, &r, DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT);
             int lh = r.bottom - r.top;
             if (!measure) {
-                if (bullet) {
-                    void *G2; GdipCreateFromHDC(m, &G2); GdipSetSmoothingMode(G2, 4);
-                    if (SK) sy_heart(G2, (float)(x + S(8)), (float)(cy + S(10)), (float)g_dpi / 96.0f * 4.4f, 0, XA(255, SY_A1));      /* (the skin's bullets are little hearts) */
-                    else dot(G2, x + S(5), cy + S(7), S(5), ARGB(150, 255, 255, 255));
-                    GdipDeleteGraphics(G2);
-                }
-                r.right = x + w; SetTextColor(m, first ? C_INK : ink(212, 212, 216));
+                if (bullet && ns->bullet && G) { TEXTMETRICW tm; GetTextMetricsW(m, &tm); ns->bullet(G, x, cy, tm.tmHeight); }
+                r.right = x + w; SetTextColor(m, first ? ns->c_title : ns->c_body);
                 DrawTextW(m, body, -1, &r, DT_WORDBREAK | DT_NOPREFIX);
             }
-            cy += lh + (first ? S(12) : S(6));
+            cy += lh + (first ? ns->gap_title : ns->gap_line);
             first = 0;
         }
         s = e; if (*s == L'\r') s++; if (*s == L'\n') s++;
@@ -1483,211 +1393,97 @@ static int draw_notes_text(HDC m, int x, int y, int w, int measure) {
     LeaveCriticalSection(&g_cs);
     return cy - y;
 }
-
-static void card_header(HDC m, void *G, RECT r, const wchar_t *title, DWORD accent) {
-    dot(G, r.left + S(22), r.top + S(21), S(7), accent);
-    text_sp(m, f_lbl, ink(228, 228, 231), r.left + S(38), r.top + S(14), S(220), S(22), title, DT_SINGLELINE | DT_VCENTER, S(2));
+/* the notes in their box: measured, kept inside it, moved by how far they are scrolled. Returns how far they can be
+   scrolled (0 = all of it fits). g_scroll is where they should be, av_scroll where they are on their way there. */
+static int notes_box(HDC m, void *G, const NoteStyle *ns, RECT box) {
+    int w = box.right - box.left, h = box.bottom - box.top; if (w < 8 || h < 8) return 0;
+    g_content_h = notes_text(m, NULL, ns, box.left, 0, w, 1);
+    int maxs = g_content_h - h; if (maxs < 0) maxs = 0;
+    g_scroll_max = maxs;
+    if (g_scroll > maxs) g_scroll = maxs; if (g_scroll < 0) g_scroll = 0;
+    if (av_scroll > (float)maxs) av_scroll = (float)maxs; if (av_scroll < 0) av_scroll = 0;
+    gflush(G);
+    SaveDC(m); IntersectClipRect(m, box.left, box.top, box.right, box.bottom);
+    GdipSetClipRectI(G, box.left, box.top, w, h, 0);
+    notes_text(m, G, ns, box.left, box.top - (int)(av_scroll + 0.5f), w, 0);
+    gflush(G); GdipResetClip(G);
+    RestoreDC(m, -1);
+    return maxs;
 }
-static void pill(HDC m, void *G, int right, int top, const wchar_t *s, COLORREF tc, DWORD fill, DWORD line, DWORD dotc) {
-    int sp = S(1), tw = text_w_sp(m, f_lbl, s, sp), lead = dotc ? S(15) : 0, w = tw + S(24) + lead, h = S(24), x = right - w;
-    rr_fill(G, x, top, w, h, h / 2, fill); rr_line(G, x, top, w, h, h / 2, line);
-    if (dotc) dot(G, x + S(11), top + S(8), S(7), dotc);
-    text_sp(m, f_lbl, tc, x + S(12) + lead, top, tw + S(10), h, s, DT_LEFT | DT_VCENTER | DT_SINGLELINE, sp);
+/* where the scroll bar's thumb is: track from top, th high in all; returns 0 when nothing can be scrolled */
+static int notes_thumb(int maxs, int top, int th, int min_len, int *pos, int *len) {
+    if (maxs <= 0 || g_content_h <= 0) return 0;
+    int t = (int)((double)th * th / g_content_h); if (t < min_len) t = min_len; if (t > th) t = th;
+    *len = t; *pos = top + (int)((double)(th - t) * (double)av_scroll / (double)maxs + 0.5); return 1;
 }
-/* the dot in front of a heading: white in Classic, the accent in the coloured themes */
-static DWORD head_dot(void) { return TH->mix ? XA(255, TH->acc) : XA(255, TH->text); }
-
-/* the bottom row: patch notes (left), and the server card (right): how it is, two numbers, and the line that says where things stand */
-static void draw_cards(HDC m, void *G) {
-    if (SK) { sy_cards(m, G); return; }
-    RECT n = L.notes; int nw = n.right - n.left, nh = n.bottom - n.top;
-    if (nh > S(70) && nw > S(120)) {
-        glass(G, n, S(22));
-        card_header(m, G, n, L"PATCH NOTES", head_dot());
-        if (g_version) { wchar_t v[32]; swprintf(v, 32, L"VERSION %d", g_version);
-            pill(m, G, n.right - S(20), n.top + S(13), v, ink(228, 228, 231), XA(12, TH->edge), XA(34, TH->edge), 0); }
-        void *b; GdipCreateSolidFill(XA(18, TH->edge), &b); GdipFillRectangleI(G, b, n.left + S(22), n.top + S(50), nw - S(44), 1); GdipDeleteBrush(b);
-        int tx = n.left + S(24), ty = n.top + S(64), tw = nw - S(56), th = nh - S(78);
-        g_content_h = draw_notes_text(m, tx, 0, tw, 1);
-        int maxs = g_content_h - th; if (maxs < 0) maxs = 0;
-        if (g_scroll > maxs) g_scroll = maxs; if (g_scroll < 0) g_scroll = 0;
-        SaveDC(m); IntersectClipRect(m, tx, ty, tx + tw, ty + th);
-        draw_notes_text(m, tx, ty - g_scroll, tw, 0);
-        RestoreDC(m, -1);
-        if (maxs > 0) {
-            int thumb = th * th / g_content_h; if (thumb < S(30)) thumb = S(30);
-            int pos = ty + (th - thumb) * g_scroll / maxs;
-            rr_fill(G, n.right - S(13), pos, S(4), thumb, S(2), XA(60, TH->edge));
-        }
-    }
-    RECT s = L.server; int sw = s.right - s.left, sh = s.bottom - s.top;
-    if (sh > S(70)) {
-        glass(G, s, S(22));
-        int on = g_online && g_state != ST_OFFLINE, conn = g_state == ST_CONNECTING;
-        COLORREF pc = on ? C_GREEN : (conn ? C_DIM : C_RED);
-        DWORD pa = on ? ARGB(255, 120, 226, 140) : conn ? inka(255, 161, 161, 170) : ARGB(255, 248, 113, 113);
-        card_header(m, G, s, L"SERVER", pa);
-        pill(m, G, s.right - S(20), s.top + S(13), on ? L"ONLINE" : (conn ? L"CONNECTING" : L"OFFLINE"), pc,
-             (pa & 0x00FFFFFF) | (22u << 24), (pa & 0x00FFFFFF) | (80u << 24), pa);
-        void *b; GdipCreateSolidFill(XA(18, TH->edge), &b); GdipFillRectangleI(G, b, s.left + S(22), s.top + S(50), sw - S(44), 1); GdipDeleteBrush(b);
-        int tw2 = (sw - S(44) - S(10)) / 2, ty = s.top + S(64), th2 = S(76);
-        const wchar_t *lbl[2] = { L"LOBBIES OPEN", L"IN MATCHES" };
-        int val[2] = { g_lobbies, g_players };
-        for (int i = 0; i < 2; i++) {
-            int tx = s.left + S(22) + i * (tw2 + S(10));
-            rr_fill(G, tx, ty, tw2, th2, S(16), XA(255, TH->box));
-            rr_line(G, tx, ty, tw2, th2, S(16), XA(22, TH->edge));
-            wchar_t v[16]; if (val[i] >= 0) swprintf(v, 16, L"%d", val[i]); else wcscpy(v, L"\x2014");
-            text(m, f_big, C_INK, tx + S(16), ty + S(10), tw2 - S(22), S(40), v, DT_SINGLELINE);
-            text_sp(m, f_lbl, C_LBL, tx + S(16), ty + S(50), tw2 - S(20), S(18), lbl[i], DT_SINGLELINE, S(1));
-        }
-        EnterCriticalSection(&g_cs);
-        int my = ty + th2 + S(16);
-        if (sh - (my - s.top) - S(14) > S(12)) text(m, f_small, C_DIM, s.left + S(24), my, sw - S(48), sh - (my - s.top) - S(14), g_status, DT_WORDBREAK | DT_END_ELLIPSIS);
-        LeaveCriticalSection(&g_cs);
-    }
+/* the notes' top and bottom edge melt into the panel while there is more to scroll to: the pixels there go back towards the
+   kept background (which holds the panel's bare surface), fully at the edge and not at all fh pixels in */
+static const uint32_t *g_bgpx_ro;                                        /* the kept background's pixels (same size as the window) */
+static void notes_fades(Surf *s, RECT box, int maxs, int fh) {
+    if (maxs <= 0 || !g_bgpx_ro || fh < 2) return;
+    float topf = clamp01(av_scroll / (float)fh), botf = clamp01(((float)maxs - av_scroll) / (float)fh);
+    for (int k = 0; k < 2; k++) { float f = k ? botf : topf; if (f <= 0.01f) continue;
+        for (int i = 0; i < fh; i++) { int yy = k ? box.bottom - 1 - i : box.top + i; if (yy < s->y0 || yy >= s->y1) continue;
+            float a = (1.0f - (float)i / (float)fh); a = a * a * f; int ka = (int)(a * 256.0f), ik = 256 - ka;
+            uint32_t *q = s->px + (size_t)yy * s->W; const uint32_t *b = g_bgpx_ro + (size_t)yy * s->W;
+            for (int xx = imax(box.left, s->x0); xx < imin(box.right, s->x1); xx++) { uint32_t c = q[xx], n = b[xx];
+                q[xx] = 0xFF000000u | ((((c >> 16) & 255) * ik + ((n >> 16) & 255) * ka) >> 8 << 16) | ((((c >> 8) & 255) * ik + ((n >> 8) & 255) * ka) >> 8 << 8) | (((c & 255) * ik + (n & 255) * ka) >> 8); } } }
 }
 
-static void toggle(void *G, RECT r, int on, int hot) {
-    int w = r.right - r.left, h = r.bottom - r.top, k = h - S(8);
-    if (on) { acc_fill(G, r.left, r.top, w, h, h / 2, hot ? 1 : 0); dot(G, r.right - S(4) - k, r.top + S(4), k, XA(255, TH->btn_text)); }
-    else { rr_fill(G, r.left, r.top, w, h, h / 2, XA(255, TH->off)); rr_line(G, r.left, r.top, w, h, h / 2, XA(hot ? 110 : 50, TH->edge)); dot(G, r.left + S(4), r.top + S(4), k, inka(255, 161, 161, 170)); }
-}
-/* build 34: one round swatch per theme (its accent); a ring marks the one in use */
-static void swatch(void *G, RECT r, const Theme *t, int sel, int hot) {
-    int d = r.right - r.left; void *p, *b, *pen; GpPointI a = { r.left - 1, r.top - 1 }, z = { r.right + 1, r.bottom + 1 };
-    GdipCreatePath(0, &p); GdipAddPathEllipseI(p, r.left, r.top, d, d);
-    GdipCreateLineBrushI(&a, &z, XA(255, t->acc), XA(255, t->acc2), 0, &b);
-    GdipFillPath(G, b, p); GdipDeleteBrush(b);
-    GdipCreatePen1(ARGB(hot ? 150 : 70, 255, 255, 255), 1.0f, 2, &pen); GdipDrawPath(G, pen, p); GdipDeletePen(pen); GdipDeletePath(p);
-    if (sel || hot) { int o = S(4); GdipCreatePen1(sel ? XA(255, TH->text) : ARGB(90, 255, 255, 255), (float)S(2) * 0.8f, 2, &pen);
-        GdipDrawEllipseI(G, pen, r.left - o, r.top - o, d + 2 * o, d + 2 * o); GdipDeletePen(pen); }
-}
-/* build 34: may the game be uninstalled now? (asked again, with the game folder locked, before anything is deleted) */
-static int g_unin_left;                                                  /* in this run an uninstall left files behind (in use): it can be pressed again */
-static int uninstall_possible(void) {
-    int st = g_state;
-    return (g_installed_once || g_unin_left) && !g_updating && !g_monitoring && !g_play_pending
-        && (st == ST_READY || st == ST_NEED || st == ST_OFFLINE || st == ST_ERROR || st == ST_WAITING);
-}
-/* a small outlined button of the settings card; danger = it turns red under the mouse */
-static void small_button(HDC m, void *G, RECT b, const wchar_t *label, int en, int hot, int danger) {
-    int bw = b.right - b.left, bh = b.bottom - b.top;
-    if (en && hot && danger) { rr_fill(G, b.left, b.top, bw, bh, bh / 2, ARGB(52, 255, 84, 84)); rr_line(G, b.left, b.top, bw, bh, bh / 2, ARGB(170, 255, 84, 84)); }
-    else { rr_fill(G, b.left, b.top, bw, bh, bh / 2, XA(en ? (hot ? 40 : 18) : 8, TH->edge)); rr_line(G, b.left, b.top, bw, bh, bh / 2, XA(en ? (hot ? 100 : 54) : 24, TH->edge)); }
-    text_sp(m, f_lbl, en ? C_INK : C_LBL, b.left + S(1), b.top, bw, bh, label, DT_CENTER | DT_VCENTER | DT_SINGLELINE, S(1));
-}
-static void draw_settings(HDC m, void *G) {
-    if (SK) { sy_settings(m, G); return; }
-    { void *b; GdipCreateSolidFill(ARGB(176, 0, 0, 0), &b); GdipFillRectangleI(G, b, 0, 0, L.W, L.H); GdipDeleteBrush(b); }      /* everything behind goes dark */
-    RECT s = L.set; int sw = s.right - s.left, x = s.left + S(24);
-    glass(G, s, S(22));
-    card_header(m, G, s, L"SETTINGS", head_dot());
-    {   RECT r = L.sclose; int w = r.right - r.left, h = r.bottom - r.top, hot = g_hot == HOT_SCLOSE, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4);
-        rr_fill(G, r.left, r.top, w, h, h / 2, hot ? XA(255, TH->off) : XA(255, TH->panel)); rr_line(G, r.left, r.top, w, h, h / 2, XA(hot ? 70 : 26, TH->edge));
-        void *pen; GdipCreatePen1(ARGB(hot ? 255 : 200, 255, 255, 255), (float)S(2) * 0.7f, 2, &pen);
-        GdipDrawLineI(G, pen, cx - k, cy - k, cx + k, cy + k); GdipDrawLineI(G, pen, cx - k, cy + k, cx + k, cy - k); GdipDeletePen(pen); }
-    { void *b; GdipCreateSolidFill(ARGB(18, 255, 255, 255), &b); GdipFillRectangleI(G, b, s.left + S(22), s.top + S(54), sw - S(44), 1);      /* a hairline under the heading, one above the footer ... */
-      GdipFillRectangleI(G, b, s.left + S(22), s.top + S(54) + 5 * L.srow, sw - S(44), 1); GdipDeleteBrush(b);
-      GdipCreateSolidFill(ARGB(10, 255, 255, 255), &b);                                                                                    /* ... and a fainter one between the rows */
-      for (int i = 1; i < 5; i++) GdipFillRectangleI(G, b, s.left + S(22), s.top + S(54) + i * L.srow, sw - S(44), 1);
-      GdipDeleteBrush(b); }
-    static const wchar_t *tt[2] = { L"Keep the launcher open while playing", L"Animations" };
-    static const wchar_t *sub[2] = { L"Off: the launcher hides when the game starts and comes back when you close the game.",
-                                     L"The opening and the closing of the launcher." };
-    int on[2] = { g_stay_open, g_anim_pref };
-    for (int i = 0; i < 2; i++) { RECT t = L.tog[i]; int tw = t.left - S(18) - x;
-        text(m, f_valb, C_INK, x, t.top - S(4), tw, S(22), tt[i], DT_SINGLELINE | DT_END_ELLIPSIS);
-        text(m, f_small, C_DIM, x, t.top + S(20), tw, S(36), sub[i], DT_WORDBREAK);
-        toggle(G, t, on[i], g_hot == (i ? HOT_TOG2 : HOT_TOG1)); }
-    {   /* build 34: the look. The second line names the theme under the mouse, otherwise the one in use */
-        int ty = L.sw[0].top + S(1), tw = L.sw[0].left - S(22) - x, show = g_hot >= HOT_THEME && g_hot <= HOT_THEME_LAST ? g_hot - HOT_THEME : g_theme;
-        wchar_t line[96]; swprintf(line, 96, L"%ls  \x2022  %ls", THEMES[show].name, THEMES[show].about);
-        text(m, f_valb, C_INK, x, ty - S(4), tw, S(22), L"Theme", DT_SINGLELINE);
-        text(m, f_small, C_DIM, x, ty + S(20), tw, S(18), line, DT_SINGLELINE | DT_END_ELLIPSIS);
-        for (int i = 0; i < NTHEMES; i++) swatch(G, L.sw[i], &THEMES[i], i == g_theme, g_hot == HOT_THEME + i); }
-    {   RECT b = L.sfolder; int have = GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES, hot = have && g_hot == HOT_SFOLDER, tw = b.left - S(18) - x;
-        text(m, f_valb, C_INK, x, b.top - S(2), tw, S(22), L"Game folder", DT_SINGLELINE);
-        text(m, f_small, C_DIM, x, b.top + S(22), tw, S(18), g_game, DT_SINGLELINE | DT_PATH_ELLIPSIS);
-        small_button(m, G, b, L"OPEN", have, hot, 0); }
-    {   /* build 34: uninstall. The second line says why the button is off when it is */
-        RECT b = L.sunin; int can = uninstall_possible(), hot = can && g_hot == HOT_SUNIN, tw = b.left - S(18) - x;
-        text(m, f_valb, C_INK, x, b.top - S(2), tw, S(22), L"Uninstall the game", DT_SINGLELINE);
-        text(m, f_small, C_DIM, x, b.top + S(22), tw, S(36), can ? (g_unin_left && !g_installed_once ? L"Some files were in use and are still there. Close what uses them, then press Uninstall again."
-                                                                                                    : L"Deletes the game files from this PC. Your launcher settings stay.")
-                                                             : !g_installed_once ? L"The game isn't installed on this PC."
-                                                             : L"Not while the game is running or its files are being checked or downloaded.", DT_WORDBREAK);
-        small_button(m, G, b, L"UNINSTALL", can, hot, 1); }
-    {   wchar_t foot[160]; int bn = PSO_BUILD;
-        static wchar_t fpw[24]; if (!fpw[0]) { unsigned char d[32]; char hx[65]; if (sha256_buf(FILES_PUB, 64, d)) { hex_of(d, 8, hx);
-            for (int i = 0, k = 0; i < 16; i++) { if (i && !(i % 4)) fpw[k++] = L' '; fpw[k++] = (wchar_t)toupper((unsigned char)hx[i]); fpw[k] = 0; } } }
-        swprintf(foot, 160, L"Launcher build %d  \x2022  Updates approved by " APPROVER_NAME L"  \x2022  key %ls", bn, fpw);
-        text(m, f_small, C_LBL, x, s.bottom - S(34), sw - S(48), S(18), foot, DT_SINGLELINE | DT_END_ELLIPSIS); }
-}
-
-/* ------------------------------------------------------------ the picture panel
- * The launcher's own picture (art.h: the pitch lines with the name of the game on it, as in builds 30-32), or the one the
- * server sends when it has one. It is scaled to its box once and kept (scaling the big picture every time something is
- * drawn would be slow). build 34: in a coloured theme the kept copy is recoloured - the picture's red becomes the theme's
- * accent, its greys lean to the theme's tint and stand on the theme's dark; what is nearly white stays white. */
-int WINAPI GdipFlush(void *, int);
-static void *g_hero_img;                                                  /* the launcher's own picture; the server's is g_banner */
-static void *g_hero_cache, *g_hc_src; static uint32_t *g_hc_px; static int g_hc_w, g_hc_h, g_hc_theme = -1;
-static void hero_tint(uint32_t *px, size_t n) {
-    const Theme *t = TH; if (!t->mix || !px) return;
-    int ar = (int)((t->acc >> 16) & 255), ag = (int)((t->acc >> 8) & 255), ab = (int)(t->acc & 255);
-    int tr = (int)((t->tint >> 16) & 255), tg = (int)((t->tint >> 8) & 255), tb = (int)(t->tint & 255), mix = t->mix;
-    int tl = (tr * 77 + tg * 150 + tb * 29) >> 8; if (tl < 1) tl = 1;
-    int fr = (int)((t->bg >> 16) & 255) * 2, fg = (int)((t->bg >> 8) & 255) * 2, fb = (int)(t->bg & 255) * 2;
-    for (size_t i = 0; i < n; i++) { uint32_t c = px[i]; int r = (int)((c >> 16) & 255), g = (int)((c >> 8) & 255), b = (int)(c & 255);
-        int e = r - (g > b ? g : b), w, l, m2; if (e < 0) e = 0;
-        w = e * 256 / 190; if (w > 256) w = 256;                         /* how red this is */
-        r -= e;
-        l = (r * 77 + g * 150 + b * 29) >> 8;
-        m2 = l <= 96 ? mix : l >= 224 ? 0 : mix * (224 - l) / 128;         /* (the white letters stay white) */
-        r += (l * tr / tl - r) * m2 / 256; g += (l * tg / tl - g) * m2 / 256; b += (l * tb / tl - b) * m2 / 256;
-        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-        r += fr * (255 - r) / 255; g += fg * (255 - g) / 255; b += fb * (255 - b) / 255;
-        r += (ar - r) * w / 256; g += (ag - g) * w / 256; b += (ab - b) * w / 256;
-        px[i] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b; }
-}
-static void draw_hero(HDC m, void *G) {
-    if (SK) { sy_hero(m, G); return; }
-    RECT hr = L.hero; int hw = hr.right - hr.left, hh = hr.bottom - hr.top, rad = S(22);
-    if (hw <= 0 || hh <= 0) return;
-    rr_fill(G, hr.left, hr.top, hw, hh, rad, XA(255, TH->panel));
-    void *clip = rr_path(hr.left, hr.top, hw, hh, rad); GdipSetClipPath(G, clip, 0);
+/* ------------------------------------------------------------ the server's own picture
+ * The server can send a picture for the picture panel (the owner changes it in his panel). Every look shows it in its own
+ * frame, in its own way; this keeps it scaled to the size a look asks for (scaling the big picture again for every
+ * drawing would be slow). NULL = the server has none: the look shows its own picture. */
+static uint32_t *g_ban_px; static int g_ban_w, g_ban_h; static void *g_ban_src;
+static const uint32_t *banner_px(int w, int h) {
+    const uint32_t *out = NULL;
+    if (w <= 0 || h <= 0) return NULL;
     EnterCriticalSection(&g_imgcs);
-    void *src = g_banner ? g_banner : g_hero_img;
-    if (!g_hero_cache || g_hc_w != hw || g_hc_h != hh || g_hc_src != src || g_hc_theme != g_theme) {
+    if (!g_banner) { free(g_ban_px); g_ban_px = NULL; g_ban_src = NULL; }
+    else if (!g_ban_px || g_ban_w != w || g_ban_h != h || g_ban_src != g_banner) {
         void *bmp = NULL, *g2 = NULL;
-        if (g_hero_cache) { GdipDisposeImage(g_hero_cache); g_hero_cache = NULL; }
-        free(g_hc_px); g_hc_px = src ? malloc((size_t)hw * hh * 4) : NULL;
-        if (g_hc_px) {
-            memset(g_hc_px, 0, (size_t)hw * hh * 4);
-            if (GdipCreateBitmapFromScan0(hw, hh, hw * 4, 0x00022009 /* 32-bit, no alpha */, (BYTE *)g_hc_px, &bmp) == 0 && bmp) {
+        free(g_ban_px); g_ban_px = malloc((size_t)w * h * 4); g_ban_w = w; g_ban_h = h; g_ban_src = g_banner;
+        if (g_ban_px) { memset(g_ban_px, 0, (size_t)w * h * 4);
+            if (GdipCreateBitmapFromScan0(w, h, w * 4, 0x00022009 /* 32-bit, no alpha */, (BYTE *)g_ban_px, &bmp) == 0 && bmp) {
                 if (GdipGetImageGraphicsContext(bmp, &g2) == 0 && g2) { GdipSetInterpolationMode(g2, 7); GdipSetPixelOffsetMode(g2, 4);
-                    draw_img(g2, src, 0, 0, hw, hh); GdipFlush(g2, 1); GdipDeleteGraphics(g2);
-                    hero_tint(g_hc_px, (size_t)hw * hh); g_hero_cache = bmp; }
-                else GdipDisposeImage(bmp); }
-            if (!g_hero_cache) { free(g_hc_px); g_hc_px = NULL; } }
-        g_hc_w = hw; g_hc_h = hh; g_hc_src = src; g_hc_theme = g_theme;
-    }
-    if (g_hero_cache) { GdipSetInterpolationMode(G, 5); GdipDrawImageRectI(G, g_hero_cache, hr.left, hr.top, hw, hh); GdipSetInterpolationMode(G, 7); }
+                    draw_img(g2, g_banner, 0, 0, w, h); GdipFlush(g2, 1); GdipDeleteGraphics(g2); }
+                GdipDisposeImage(bmp); } } }
+    out = g_ban_px;
     LeaveCriticalSection(&g_imgcs);
-    GdipResetClip(G); GdipDeletePath(clip);
-    rr_line(G, hr.left, hr.top, hw, hh, rad, XA(26, TH->edge));
-    (void)m;
+    return out;
+}
+static int banner_there(void) { int b; EnterCriticalSection(&g_imgcs); b = g_banner != NULL; LeaveCriticalSection(&g_imgcs); return b; }
+/* the Steam picture, scaled once to the size a look asks for (kept; NULL = none) */
+static uint32_t *g_av_px; static int g_av_w; static void *g_av_src;
+static const uint32_t *avatar_px(int w) {
+    const uint32_t *out = NULL; if (w <= 0) return NULL;
+    EnterCriticalSection(&g_imgcs);
+    if (!g_avatar) { free(g_av_px); g_av_px = NULL; g_av_src = NULL; }
+    else if (!g_av_px || g_av_w != w || g_av_src != g_avatar) {
+        void *bmp = NULL, *g2 = NULL;
+        free(g_av_px); g_av_px = malloc((size_t)w * w * 4); g_av_w = w; g_av_src = g_avatar;
+        if (g_av_px) { memset(g_av_px, 0, (size_t)w * w * 4);
+            if (GdipCreateBitmapFromScan0(w, w, w * 4, 0x00022009, (BYTE *)g_av_px, &bmp) == 0 && bmp) {
+                if (GdipGetImageGraphicsContext(bmp, &g2) == 0 && g2) { GdipSetInterpolationMode(g2, 7); GdipSetPixelOffsetMode(g2, 4);
+                    draw_img(g2, g_avatar, 0, 0, w, w); GdipFlush(g2, 1); GdipDeleteGraphics(g2); }
+                GdipDisposeImage(bmp); } } }
+    out = g_av_px;
+    LeaveCriticalSection(&g_imgcs);
+    return out;
+}
+/* the Steam picture inside a shape (the caller has set the clip), or nothing when there is none */
+static void avatar_draw(void *G, int x, int y, int d) {
+    EnterCriticalSection(&g_imgcs); draw_img(G, g_avatar, x, y, d, d); LeaveCriticalSection(&g_imgcs);
 }
 
-static COLORREF fade_col(COLORREF c, float a) {                       /* a colour on the near-black background at strength a */
-    DWORD bg = TH->bg; int br = (int)((bg >> 16) & 255), bgn = (int)((bg >> 8) & 255), bb = (int)(bg & 255);
-    int r = br + (int)((GetRValue(c) - br) * a), g = bgn + (int)((GetGValue(c) - bgn) * a), b = bb + (int)((GetBValue(c) - bb) * a);
-    return RGB(r, g, b);
-}
-static void solid(HDC m, int x, int y, int w, int h, COLORREF c) { RECT r = { x, y, x + w, y + h }; HBRUSH b = CreateSolidBrush(c); FillRect(m, &r, b); DeleteObject(b); }
+/* ------------------------------------------------------------ the looks */
+#include "th_floodlight.h"
+#include "th_aurora.h"
+#include "th_dusk.h"
+#include "th_abyss.h"
+#include "th_nebula.h"
 
-/* ------------------------------------------------------------ build 34: the Sayo skin
+/* ------------------------------------------------------------ the Sayo skin (build 34; since build 35 behind the same table as the other looks)
  * Sayo is not a set of colours for the flat look, it is a look of its own - the night mode of the owner's other app:
  * no picture; a dark plum background with soft pink lights in the corners, a grid of big polka dots and small hearts that
  * drift upward; a glowing ball with a bow, a dashed circle and two orbits with a dot travelling on each; the headline as a
@@ -1696,29 +1492,6 @@ static void solid(HDC m, int x, int y, int w, int h, COLORREF c) { RECT r = { x,
  * below instead of the ones every other theme shares, in the same four places (layout_wh gives it a taller play bar for
  * its taller button; its picture panel holds the headline and the ball). Everything is drawn by the
  * launcher itself (GDI+ shapes and Windows' own fonts): no picture files, no new fonts. */
-typedef struct { float X, Y, Width, Height; } GpRectF;
-int WINAPI GdipCreateFontFamilyFromName(const WCHAR *, void *, void **);
-int WINAPI GdipAddPathString(void *, const WCHAR *, INT, void *, INT, float, const GpRectF *, void *);
-int WINAPI GdipGetPathWorldBounds(void *, GpRectF *, void *, void *);
-int WINAPI GdipSetPenLineJoin(void *, int);
-int WINAPI GdipSetPenDashArray(void *, const float *, INT);
-int WINAPI GdipTranslateWorldTransform(void *, float, float, int);
-int WINAPI GdipResetWorldTransform(void *);
-int WINAPI GdipCreateMatrix2(float, float, float, float, float, float, void **);
-int WINAPI GdipDeleteMatrix(void *);
-int WINAPI GdipTransformPath(void *, void *);
-int WINAPI GdipAddPathEllipse(void *, float, float, float, float);
-int WINAPI GdipAddPathLine(void *, float, float, float, float);
-int WINAPI GdipAddPathArc(void *, float, float, float, float, float, float);
-int WINAPI GdipAddPathBezier(void *, float, float, float, float, float, float, float, float);
-int WINAPI GdipStartPathFigure(void *);
-int WINAPI GdipCreateLineBrush(const GpPointF *, const GpPointF *, DWORD, DWORD, int, void **);
-int WINAPI GdipCreatePathGradientFromPath(void *, void **);
-int WINAPI GdipSetPathGradientCenterColor(void *, DWORD);
-int WINAPI GdipSetPathGradientSurroundColorsWithCount(void *, const DWORD *, INT *);
-int WINAPI GdipSetPathGradientCenterPoint(void *, const GpPointF *);
-int WINAPI GdipDrawEllipse(void *, void *, float, float, float, float);
-int WINAPI GdipDrawLine(void *, void *, float, float, float, float);
 #define SY_WHITE ARGB(255, 255, 255, 255)
 #define SY_DP ((float)g_dpi / 96.0f)
 
@@ -1816,33 +1589,6 @@ static void sy_tag(HDC m, void *G, int right, int top, const wchar_t *s, COLORRE
     if (dotc) dot(G, x + S(9), top + h / 2 - S(4), S(7), dotc);
     text_sp(m, k_tag, tc, x + S(11) + lead, top - S(1), tw + S(10), h, s, DT_LEFT | DT_VCENTER | DT_SINGLELINE, sp);
 }
-/* small pill buttons: kind 0 = pink (the thing to do), 1 = a quiet outline, 2 = an outline that turns red under the mouse (it deletes) */
-static void sy_small_button(HDC m, void *G, RECT b, const wchar_t *label, int en, int hot, int kind) {
-    int w = b.right - b.left, h = b.bottom - b.top; COLORREF tc = RGB(255, 255, 255);
-    if (kind == 0 && en) { rr_fill(G, b.left + S(4), b.top + S(5), w - S(8), h, h / 2, XA(hot ? 96 : 60, SY_A1));
-        rr_grad_dir(G, b.left, b.top, w, h, h / 2, XA(255, hot ? 0xFF72A8 : SY_A1), XA(255, hot ? 0xFFB0CF : SY_A2), 1); }
-    else if (kind == 2 && en && hot) rr_fill(G, b.left, b.top, w, h, h / 2, XA(240, SY_BAD));
-    else { rr_fill(G, b.left, b.top, w, h, h / 2, ARGB(en ? (hot ? 44 : 20) : 8, 255, 255, 255));
-        rr_pen(G, b.left, b.top, w, h, h / 2, en ? XA(hot ? 230 : 130, kind == 2 ? SY_BAD : SY_A2) : ARGB(26, 255, 255, 255), 1.5f * SY_DP);
-        tc = en ? XC(SY_INK) : XC(0x9E768C); }
-    text_sp(m, k_lbl, tc, b.left + S(1), b.top - S(1), w, h, label, DT_CENTER | DT_VCENTER | DT_SINGLELINE, S(1));
-}
-static void sy_toggle(void *G, RECT r, int on, int hot) {              /* a fat pill with a white knob */
-    int w = r.right - r.left, h = r.bottom - r.top, k = h - S(6), kx = on ? r.right - S(3) - k : r.left + S(3);
-    if (on) { rr_fill(G, r.left + S(4), r.top + S(5), w - S(8), h, h / 2, XA(hot ? 100 : 66, SY_A1));
-        rr_grad_dir(G, r.left, r.top, w, h, h / 2, XA(255, hot ? 0xFF72A8 : SY_A1), XA(255, hot ? 0xFFB0CF : SY_A2), 1); }
-    else rr_fill(G, r.left, r.top, w, h, h / 2, XA(hot ? 120 : 80, SY_MUTED));
-    dot(G, kx, r.top + S(4), k, ARGB(70, 120, 40, 80)); dot(G, kx, r.top + S(3), k, SY_WHITE);
-}
-static void sy_swatch(void *G, RECT r, const Theme *t, int sel, int hot) {      /* a theme: its colours in a white ring; the one in use gets a second ring and a tiny heart */
-    int g = hot && !sel ? S(2) : 0, d = r.right - r.left + 2 * g, x = r.left - g, y = r.top - g; void *p, *b, *pen; GpPointI a = { x - 1, y - 1 }, z = { x + d + 1, y + d + 1 };
-    dot(G, x + S(1), y + S(3), d, XA(70, t->acc));
-    GdipCreatePath(0, &p); GdipAddPathEllipseI(p, x, y, d, d);
-    GdipCreateLineBrushI(&a, &z, XA(255, t->acc), XA(255, t->acc2), 0, &b); GdipFillPath(G, b, p); GdipDeleteBrush(b); GdipDeletePath(p);
-    GdipCreatePen1(SY_WHITE, 2.4f * SY_DP, 2, &pen); GdipDrawEllipse(G, pen, (float)x + 1.2f * SY_DP, (float)y + 1.2f * SY_DP, (float)d - 2.4f * SY_DP, (float)d - 2.4f * SY_DP); GdipDeletePen(pen);
-    if (sel) { int o = S(5); GdipCreatePen1(SY_WHITE, 1.7f * SY_DP, 2, &pen); GdipDrawEllipseI(G, pen, x - o, y - o, d + 2 * o, d + 2 * o); GdipDeletePen(pen);
-        sy_heart(G, (float)x + (float)d * 0.5f, (float)y + (float)d * 0.5f + 0.5f * SY_DP, (float)d * 0.17f, 0, SY_WHITE); }
-}
 
 /* ---- the headline: text as outlines, so it can have a thick outline with round corners */
 static void *g_sy_fam;
@@ -1931,7 +1677,6 @@ static void sy_orb_dots(void *G, double t, float fade, int ova) {
     if (r < 4.6f * SY_DP) r = 4.6f * SY_DP;
     GdipCreatePath(0, &p); GdipAddPathEllipse(p, cx - rb - 3.0f * k, cy - rb - 3.0f * k, 2 * rb + 6.0f * k, 2 * rb + 6.0f * k); GdipSetClipPath(G, p, 4); GdipDeletePath(p);
     p = sy_bow_loops(cx, cy, rb, 1.14f); GdipSetClipPath(G, p, 4); GdipDeletePath(p);
-    if (g_settings) GdipSetClipRectI(G, L.set.left, L.set.top, L.set.right - L.set.left, L.set.bottom - L.set.top, 4);
     for (int i = 0; i < 2; i++) { float x, y; DWORD core = i ? SY_A2 : SY_A1; int al = (int)(255.0f * fade);
         if (!i) { float a = (float)(t * 6.2831853 / 9.0); x = cx + 0.97f * R * sinf(a); y = cy - 0.97f * R * 0.309f * cosf(a); }      /* once round in 9 seconds */
         else { float a = 3.72f - (float)(t * 6.2831853 / 14.0), qx = 0.82f * R * sinf(a), qy = -0.82f * R * cosf(a); x = cx + 0.375f * qx + 0.377f * qy; y = cy + 0.914f * qy; }   /* the other way, in 14 */
@@ -1942,10 +1687,8 @@ static void sy_orb_dots(void *G, double t, float fade, int ova) {
     GdipResetClip(G);
 }
 
-/* ---- the background. First everything soft, straight into the pixels: the plum gradient, a pink light in two corners and
-   one behind the ball, darker edges, the polka dots. A copy of that is kept (g_pure): the drifting
-   hearts are only drawn where a frame still shows it, which puts them behind everything else without drawing anything twice. */
-static uint32_t *g_pure; static int g_pure_w, g_pure_h;
+/* ---- the background: everything soft goes straight into the pixels - the plum gradient, a pink light in two corners and
+   one behind the ball, darker edges, the polka dots. */
 static void sy_soft(uint32_t *px, int W, int H) {
     const float gx = 0.4226f, gy = 0.9063f; float glen = (float)W * gx + (float)H * gy; int ng = 2;
     struct { float x, y, R, a, r, g, b; } gl[4] = {
@@ -1984,13 +1727,6 @@ static void sy_orb_place(void) {
     RECT hr = L.hero; float hh = (float)(hr.bottom - hr.top), hw = (float)(hr.right - hr.left), R = (hh - (float)S(20)) * 0.5f;
     if (R > (float)S(215)) R = (float)S(215); if (R > hw * 0.2f) R = hw * 0.2f;
     g_orb.R = R; g_orb.cx = (float)(hr.right - S(28)) - R; g_orb.cy = (float)hr.top + hh * 0.5f; g_orb.on = R >= (float)S(44);
-}
-static void sy_backdrop(uint32_t *bits) {
-    int W = L.W, H = L.H;
-    sy_orb_place();
-    sy_soft(bits, W, H);
-    if (!g_pure || g_pure_w != W || g_pure_h != H) { free(g_pure); g_pure = malloc((size_t)W * H * 4); g_pure_w = W; g_pure_h = H; }
-    if (g_pure) memcpy(g_pure, bits, (size_t)W * H * 4);
 }
 /* the picture panel of the skin: a glass card; in it at the left the handwritten line and the headline as a sticker in two
    lines, as big as the card allows, and at the right the ball with its bow and orbits */
@@ -2064,22 +1800,60 @@ static void sy_hearts_px(uint32_t *px, const uint32_t *pure, int W, int H, doubl
             px[ix] = (c & 0xFF000000u) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b; }
     }
 }
-/* what the skin adds to every frame: the hearts and the two dots on the orbits. g_amb_t = the time they are at; it only runs
-   while Animations are on and the window is the one in use, so with Animations off the same things are there, standing still */
-static double g_amb_t = 2.0, g_fx_since = -100.0;
-static void sy_fx(HDC m, uint32_t *px, float mul) {                     /* mul: 1, or less while the window closes */
-    if (!g_pure || g_pure_w != L.W || g_pure_h != L.H || !px) return;
-    double f = (now_s() - g_fx_since) / 0.9; float fade = (f >= 1 ? 1.0f : f <= 0 ? 0.0f : (float)f) * mul;      /* after the opening they come in softly */
-    int ova = g_settings ? SY_OV_A : 0; void *G;
-    if (fade <= 0.0f) return;
-    sy_hearts_px(px, g_pure, L.W, L.H, g_amb_t, fade, ova, g_settings ? &L.set : NULL);
-    GdipCreateFromHDC(m, &G); GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4); sy_orb_dots(G, g_amb_t, fade, ova); GdipDeleteGraphics(G);
+/* ---- build 35: the skin in the new machinery. Its look is the one of build 34. What is new: its boxes are its own
+   (sy_layout); what the mouse does travels instead of switching; the keyboard's place shows as a white ring; the busy sign,
+   the hearts, the dots on the orbits and the light on the button are its per-frame part (sy_fx); Settings is drawn on its
+   own so it can arrive and leave, and its picker shows every look as a small round sign. */
+static void sy_backdrop(HDC m, void *G, Surf *s, int phase) { (void)m; (void)G; if (!phase) { sy_orb_place(); sy_soft(s->px, s->W, s->H); } }
+static void sy_focus(void *G, RECT r, int rad, float a) {               /* where the keyboard is: a white ring a little outside the thing */
+    int o = S(4); if (a <= 0.01f) return;
+    rr_pen(G, r.left - o, r.top - o, r.right - r.left + 2 * o, r.bottom - r.top + 2 * o, rad + o, XA((int)(235.0f * a), 0xFFFFFF), 2.0f * SY_DP);
+}
+/* small pill buttons: kind 0 = pink (the thing to do), 1 = a quiet outline, 2 = an outline that turns red under the mouse (it deletes) */
+static void sy_small_button(HDC m, void *G, RECT b, const wchar_t *label, int en, int id, int kind) {
+    int w = b.right - b.left, h = b.bottom - b.top; COLORREF tc = RGB(255, 255, 255); float hot = en ? av_hot[id] : 0, dn = en ? av_dn[id] : 0;
+    if (kind == 0 && en) { rr_fill(G, b.left + S(4), b.top + S(5), w - S(8), h, h / 2, XA(60 + (int)(36.0f * hot), SY_A1));
+        rr_grad_dir(G, b.left, b.top, w, h, h / 2, XA(255, rgb_mix(SY_A1, 0xFF72A8, hot)), XA(255, rgb_mix(SY_A2, 0xFFB0CF, hot)), 1);
+        if (dn > 0.01f) rr_fill(G, b.left, b.top, w, h, h / 2, ARGB((int)(46.0f * dn), 120, 20, 70)); }
+    else { float red = kind == 2 ? hot : 0;
+        rr_fill(G, b.left, b.top, w, h, h / 2, ARGB(en ? 20 + (int)(24.0f * hot) - (int)(10.0f * dn) : 8, 255, 255, 255));
+        rr_pen(G, b.left, b.top, w, h, h / 2, en ? XA(130 + (int)(100.0f * hot), kind == 2 ? SY_BAD : SY_A2) : ARGB(26, 255, 255, 255), 1.5f * SY_DP);
+        if (red > 0.01f) rr_fill(G, b.left, b.top, w, h, h / 2, XA((int)(240.0f * red), SY_BAD));
+        tc = en ? XC(rgb_mix(SY_INK, 0xFFFFFF, red)) : XC(0x9E768C); }
+    text_sp(m, k_lbl, tc, b.left + S(1), b.top - S(1), w, h, label, DT_CENTER | DT_VCENTER | DT_SINGLELINE, S(1));
+    sy_focus(G, b, h / 2, av_foc[id]);
+}
+static void sy_toggle(void *G, RECT r, float on, int id) {             /* a fat pill with a white knob that travels */
+    int w = r.right - r.left, h = r.bottom - r.top, k = h - S(6); float hot = av_hot[id], kx = (float)(r.left + S(3)) + on * (float)(w - S(6) - k), kr = (float)k * 0.5f;
+    rr_fill(G, r.left, r.top, w, h, h / 2, XA(80 + (int)(40.0f * hot), SY_MUTED));
+    if (on > 0.01f) { rr_fill(G, r.left + S(4), r.top + S(5), w - S(8), h, h / 2, XA((int)((66.0f + 34.0f * hot) * on), SY_A1));
+        rr_grad_dir(G, r.left, r.top, w, h, h / 2, XA((int)(255.0f * on), rgb_mix(SY_A1, 0xFF72A8, hot)), XA((int)(255.0f * on), rgb_mix(SY_A2, 0xFFB0CF, hot)), 1); }
+    g_disc(G, kx + kr, (float)(r.top + S(4)) + kr, kr, ARGB(70, 120, 40, 80)); g_disc(G, kx + kr, (float)(r.top + S(3)) + kr, kr, SY_WHITE);
+    sy_focus(G, r, h / 2, av_foc[id]);
+}
+/* a look in the picker: its sign in a white ring; the one in use gets a second ring */
+static void sy_pick(void *G, RECT r, int i) {
+    float sel = av_sel[i], hot = av_hot[HOT_THEME + i], foc = av_foc[HOT_THEME + i], g = (float)S(2) * hot * (1 - sel), d = (float)(r.right - r.left) + 2 * g, x = (float)r.left - g, y = (float)r.top - g; void *p, *pen;
+    g_disc(G, x + d * 0.5f + SF(1), y + d * 0.5f + SF(3), d * 0.5f, ARGB(80, 0, 0, 0));
+    GdipCreatePath(0, &p); GdipAddPathEllipse(p, x, y, d, d); GdipSetClipPath(G, p, 0); GdipDeletePath(p);
+    { RECT q = { (int)floorf(x), (int)floorf(y), (int)ceilf(x + d), (int)ceilf(y + d) }; THEMES[i].skin->chip(G, q); }
+    GdipResetClip(G);
+    GdipCreatePen1(SY_WHITE, 2.4f * SY_DP, 2, &pen); GdipDrawEllipse(G, pen, x + 1.2f * SY_DP, y + 1.2f * SY_DP, d - 2.4f * SY_DP, d - 2.4f * SY_DP); GdipDeletePen(pen);
+    if (sel > 0.01f) { float o = SF(5) * (0.35f + 0.65f * sel); GdipCreatePen1(XA((int)(255.0f * sel), 0xFFFFFF), 1.7f * SY_DP, 2, &pen); GdipDrawEllipse(G, pen, x - o, y - o, d + 2 * o, d + 2 * o); GdipDeletePen(pen); }
+    if (foc > 0.01f) { float o = SF(9); GdipCreatePen1(XA((int)(220.0f * foc), SY_A2), 1.8f * SY_DP, 2, &pen); GdipDrawEllipse(G, pen, x - o, y - o, d + 2 * o, d + 2 * o); GdipDeletePen(pen); }
+}
+/* this look as a small sign: plum, polka dots, a pink heart */
+static void sy_emblem(void *G, RECT r) {
+    int w = r.right - r.left, h = r.bottom - r.top; float u = (float)w / 28.0f, cx = (float)(r.left + r.right) * 0.5f, cy = (float)(r.top + r.bottom) * 0.5f;
+    vgrad(G, r.left, r.top, w, h, XA(255, 0x3C1B38), XA(255, 0x241021));
+    g_disc(G, (float)r.left + 5.0f * u, (float)r.top + 6.0f * u, 4.4f * u, XA(64, 0xFF96C3)); g_disc(G, (float)r.left + 23.5f * u, (float)r.top + 22.0f * u, 4.8f * u, XA(64, 0xFF96C3));
+    g_disc(G, (float)r.left + 24.0f * u, (float)r.top + 5.0f * u, 2.6f * u, XA(48, 0xFF96C3)); g_disc(G, (float)r.left + 4.0f * u, (float)r.top + 23.0f * u, 2.4f * u, XA(48, 0xFF96C3));
+    sy_heart(G, cx, cy + 0.8f * u, 6.0f * u, 0, XA(255, SY_A1)); sy_heart(G, cx - 1.9f * u, cy - 1.2f * u, 1.5f * u, -0.3f, ARGB(150, 255, 255, 255));
 }
 
 /* ---- the top bar */
 static void sy_title(HDC m, void *G) {
-    RECT t = L.title, lr; int h = t.bottom - t.top, sp = S(3), cy = t.top + h / 2;
-    title_logo_rect(&lr); int lg = lr.right - lr.left;
+    RECT t = L.title, lr = L.logo; int h = t.bottom - t.top, sp = S(3), cy = t.top + h / 2, lg = lr.right - lr.left;
     EnterCriticalSection(&g_imgcs);
     if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
     LeaveCriticalSection(&g_imgcs);
@@ -2088,21 +1862,21 @@ static void sy_title(HDC m, void *G) {
     text_sp(m, k_title, XC(SY_A1), tx, t.top - S(1), w1 + S(8), h, L"PSO UE4", DT_SINGLELINE | DT_VCENTER, sp);
     {   int sp2 = S(1), w2 = text_w_sp(m, k_tag, L"LAUNCHER", sp2), px0 = tx + w1 + S(12), pw = w2 + S(18), ph = S(18), py = cy - ph / 2;      /* a pink pill tag */
         rr_grad_dir(G, px0, py, pw, ph, ph / 2, XA(255, SY_A1), XA(255, SY_A2), 1);
-        text_sp(m, k_tag, RGB(255, 255, 255), px0 + S(9), py - S(1), w2 + S(8), ph, L"LAUNCHER", DT_SINGLELINE | DT_VCENTER, sp2);
-        g_title_w = px0 + pw - t.left; }
+        text_sp(m, k_tag, RGB(255, 255, 255), px0 + S(9), py - S(1), w2 + S(8), ph, L"LAUNCHER", DT_SINGLELINE | DT_VCENTER, sp2); }
 }
-static void sy_window_buttons(void *G) {                                /* the same three buttons, in the skin's colours */
+static void sy_window_buttons(void *G) {                                /* settings, minimise, close */
     RECT bs[3] = { L.gear, L.bmin, L.bclose }; int ids[3] = { HOT_GEAR, HOT_MIN, HOT_CLOSE };
     for (int i = 0; i < 3; i++) {
-        RECT r = bs[i]; int w = r.right - r.left, h = r.bottom - r.top, hot = g_hot == ids[i], cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4);
-        DWORD c = hot ? (i == 2 ? SY_WHITE : XA(255, SY_A1)) : XA(240, SY_MUTED); void *pen;
-        if (hot) rr_fill(G, r.left, r.top, w, h, S(11), i == 2 ? XA(255, SY_BAD) : ARGB(40, 255, 130, 180));
+        RECT r = bs[i]; int w = r.right - r.left, h = r.bottom - r.top, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4); float hot = av_hot[ids[i]], dn = av_dn[ids[i]];
+        DWORD c = XA(240 + (int)(15.0f * hot), rgb_mix(SY_MUTED, i == 2 ? 0xFFFFFF : SY_A1, hot)); void *pen;
+        if (hot > 0.01f) rr_fill(G, r.left, r.top, w, h, S(11), i == 2 ? XA((int)((255.0f - 50.0f * dn) * hot), SY_BAD) : ARGB((int)((40.0f + 34.0f * dn) * hot), 255, 130, 180));
         GdipCreatePen1(c, (float)S(2) * 0.7f, 2, &pen);
         if (i == 0) { int q = S(6); GdipDrawLineI(G, pen, cx - q, cy - S(3), cx + q, cy - S(3)); GdipDrawLineI(G, pen, cx - q, cy + S(3), cx + q, cy + S(3));
             dot(G, cx + S(1), cy - S(6), S(6), c); dot(G, cx - S(6), cy, S(6), c); }
         else if (i == 1) GdipDrawLineI(G, pen, cx - k, cy, cx + k, cy);
         else { GdipDrawLineI(G, pen, cx - k, cy - k, cx + k, cy + k); GdipDrawLineI(G, pen, cx - k, cy + k, cx + k, cy - k); }
         GdipDeletePen(pen);
+        sy_focus(G, r, S(11), av_foc[ids[i]]);
     }
 }
 
@@ -2114,19 +1888,20 @@ static void sy_spinner(void *G, float cx, float cy, float r, float deg) {
     GdipCreatePen1(XA(70, SY_A2), lw, 2, &pen); GdipDrawEllipse(G, pen, cx - r, cy - r, 2 * r, 2 * r); GdipDeletePen(pen);
     GdipCreatePen1(XA(255, SY_A1), lw, 2, &pen); GdipSetPenStartCap(pen, 2); GdipSetPenEndCap(pen, 2); GdipDrawArc(G, pen, cx - r, cy - r, 2 * r, 2 * r, deg, 110.0f); GdipDeletePen(pen);
 }
+static int sy_busy_on; static float sy_busy_cx, sy_busy_cy;             /* where the turning ring goes (drawn per frame, see sy_fx) */
 static void sy_play(HDC m, void *G) {
-    g_arrow_on = 0;
+    sy_busy_on = 0;
     RECT r = L.play; int w = r.right - r.left, h = r.bottom - r.top, en = btn_enabled(), rad = h / 2; float dp = SY_DP;
-    int hot = en && g_hot == HOT_PLAY, down = hot && g_pressed == HOT_PLAY;
+    float hot = en ? av_hot[HOT_PLAY] : 0, down = en ? av_dn[HOT_PLAY] : 0, lift = hot * (1 - down);
     int busy = g_state == ST_RUNNING || g_state == ST_DOWNLOADING || g_state == ST_CHECKING || g_state == ST_CONNECTING;
     int kind = (g_state == ST_READY || (g_state == ST_NEED && !g_installed_once)) ? 0 : (g_state == ST_NEED) ? 1 : 2;
-    int y = r.top + (down ? S(4) : hot ? -S(2) : 0), bd = S(44), bx = r.left + S(11), by = y + (h - bd) / 2, cxb = bx + bd / 2, cyb = by + bd / 2, tx = bx + bd + S(14), tw = r.right - tx - S(12);
+    int y = r.top + (int)floorf((float)S(4) * down - (float)S(2) * lift + 0.5f), bd = S(44), bx = r.left + S(11), by = y + (h - bd) / 2, cxb = bx + bd / 2, cyb = by + bd / 2, tx = bx + bd + S(14), tw = r.right - tx - S(12);
     const wchar_t *t = btn_text(); DWORD ic = XA(255, SY_A1); void *pen, *b;
     if (kind != 2) {
-        for (int i = 7; i >= 1; i--) rr_fill(G, r.left + S(8) - S(i * 3), r.top + S(10) - S(i * 2), w - S(16) + S(i * 6), h - S(8) + S(i * 4), rad + S(i * 2), XA((hot ? 86 : 60) / (i + 1), SY_A1));
+        for (int i = 7; i >= 1; i--) rr_fill(G, r.left + S(8) - S(i * 3), r.top + S(10) - S(i * 2), w - S(16) + S(i * 6), h - S(8) + S(i * 4), rad + S(i * 2), XA((60 + (int)(26.0f * hot)) / (i + 1), SY_A1));
         rr_fill(G, r.left, r.top + S(7), w, h, rad, XA(255, SY_DEEP));                                     /* the solid edge it stands on */
-        rr_grad_dir(G, r.left, y, w, h, rad, XA(255, hot && !down ? 0xFF6CA5 : SY_A1), XA(255, hot && !down ? 0xFFAACC : SY_A2), 1);
-        { int x0 = r.left + rad, x1 = r.right - rad, mid = (x0 + x1) / 2, a = down ? 60 : 150, hy = y + S(5), hh = S(2) > 1 ? S(2) - 1 : 1;
+        rr_grad_dir(G, r.left, y, w, h, rad, XA(255, rgb_mix(SY_A1, 0xFF6CA5, lift)), XA(255, rgb_mix(SY_A2, 0xFFAACC, lift)), 1);
+        { int x0 = r.left + rad, x1 = r.right - rad, mid = (x0 + x1) / 2, a = 150 - (int)(90.0f * down), hy = y + S(5), hh = S(2) > 1 ? S(2) - 1 : 1;
           hgrad(G, x0, hy, mid - x0, hh, ARGB(0, 255, 255, 255), ARGB(a, 255, 255, 255)); hgrad(G, mid, hy, x1 - mid, hh, ARGB(a, 255, 255, 255), ARGB(0, 255, 255, 255)); }
         rr_pen(G, r.left + S(1), y + S(1), w - S(2), h - S(2), rad - S(1), SY_WHITE, 2.7f * dp);            /* the white ring */
         dot(G, bx + S(1), by + S(3), bd, ARGB(80, 130, 20, 76)); dot(G, bx, by, bd, SY_WHITE);
@@ -2135,13 +1910,13 @@ static void sy_play(HDC m, void *G) {
         text(m, k_btns, RGB(255, 242, 247), tx + S(1), y + S(39), tw, S(18), L"Pro Soccer Online", DT_SINGLELINE | DT_END_ELLIPSIS);
     } else {
         sy_shadow(G, r.left, y, w, h, rad, 80);
-        rr_fill(G, r.left, y, w, h, rad, ARGB(en ? (down ? 18 : hot ? 40 : 24) : 20, 255, 255, 255));
+        rr_fill(G, r.left, y, w, h, rad, ARGB(en ? 24 + (int)(16.0f * lift) - (int)(6.0f * down) : 20, 255, 255, 255));
         if (g_state == ST_DOWNLOADING && g_total > 0) {                  /* how far the download is, also along the pill's bottom edge */
             double fr = (double)g_done / (double)g_total; if (fr > 1) fr = 1; if (fr < 0) fr = 0;
             void *clip = rr_path(r.left, y, w, h, rad); GdipSetClipPath(G, clip, 0);
             hgrad(G, r.left, y + h - S(5), (int)((double)w * fr), S(5), XA(255, SY_A1), XA(255, SY_A2));
             GdipResetClip(G); GdipDeletePath(clip); }
-        rr_pen(G, r.left + S(1), y + S(1), w - S(2), h - S(2), rad - S(1), en && hot ? XA(210, SY_A2) : ARGB(50, 255, 214, 232), 1.8f * dp);
+        rr_pen(G, r.left + S(1), y + S(1), w - S(2), h - S(2), rad - S(1), XA(50 + (int)(160.0f * hot), rgb_mix(0xFFD6E8, SY_A2, hot)), 1.8f * dp);
         dot(G, bx, by, bd, ARGB(en || busy ? 255 : 170, 255, 255, 255));
         text_sp(m, k_btnb, (en || busy) ? XC(SY_INK) : XC(SY_MUTED), tx, y + S(13), tw, S(24), t, DT_SINGLELINE | DT_END_ELLIPSIS, S(1));
         text(m, k_btns, XC(SY_MUTED), tx + S(1), y + S(36), tw, S(18), L"Pro Soccer Online", DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -2158,10 +1933,11 @@ static void sy_play(HDC m, void *G) {
         GdipDrawLine(G, pen, (float)cxb, (float)cyb - 9.0f * dp, (float)cxb, (float)cyb + 3.5f * dp);
         GdipDrawLine(G, pen, (float)cxb - 6.0f * dp, (float)cyb - 2.5f * dp, (float)cxb, (float)cyb + 3.5f * dp); GdipDrawLine(G, pen, (float)cxb + 6.0f * dp, (float)cyb - 2.5f * dp, (float)cxb, (float)cyb + 3.5f * dp);
         GdipDrawLine(G, pen, (float)cxb - 8.0f * dp, (float)cyb + 9.5f * dp, (float)cxb + 8.0f * dp, (float)cyb + 9.5f * dp); GdipDeletePen(pen);
-    } else {                                                             /* update, retry: the round arrow; working: a ring that turns (drawn per frame, see compose) */
-        g_arrow_on = 1; g_arrow_cx = (float)cxb; g_arrow_cy = (float)cyb; g_arrow_col = ic;
-        if (!spinning()) draw_update_arrow(G, g_arrow_cx, g_arrow_cy, (float)S(9), 0.0f, ic);
+    } else {                                                             /* update, retry: the round arrow; working: a ring that turns (drawn per frame, see sy_fx) */
+        sy_busy_on = 1; sy_busy_cx = (float)cxb; sy_busy_cy = (float)cyb;
+        if (!spinning()) draw_update_arrow(G, sy_busy_cx, sy_busy_cy, (float)S(9), 0.0f, ic);
     }
+    { RECT fr = { r.left, y, r.right, y + h }; sy_focus(G, fr, rad, av_foc[HOT_PLAY]); }
 }
 static void sy_action(HDC m, void *G) {
     RECT a = L.act; int ah = a.bottom - a.top, cyc = a.top + ah / 2; float dp = SY_DP;
@@ -2188,9 +1964,9 @@ static void sy_action(HDC m, void *G) {
         swprintf(t, 96, L"%.2f of %.2f GB", g_done / 1073741824.0, g_total / 1073741824.0);
         text(m, k_sub, XC(SY_MUTED), sx, cyc + S(15), pw, S(20), t, DT_SINGLELINE);
     } else if (loc_shown()) {                                            /* before the first install: where the game will go, and a way to choose another place */
-        int can = g_state == ST_NEED, hot = can && g_hot == HOT_CHANGE, ix = sx, iy = cyc - S(12), tw = L.change.left - S(14) - (sx + S(36));
-        wchar_t lbl[96] = L"INSTALL LOCATION", root[4] = { g_game[0], L':', L'\\', 0 }; ULARGE_INTEGER fr; void *pen, *p;
-        if (g_game[1] == L':' && GetDiskFreeSpaceExW(root, &fr, NULL, NULL)) swprintf(lbl, 96, L"INSTALL LOCATION  \x2022  %.0f GB FREE", fr.QuadPart / 1073741824.0);
+        int can = g_state == ST_NEED && !g_updating, ix = sx, iy = cyc - S(12), tw = L.change.left - S(14) - (sx + S(36));
+        wchar_t lbl[96] = L"INSTALL LOCATION"; void *pen, *p;
+        if (g_free_gb >= 0) swprintf(lbl, 96, L"INSTALL LOCATION  \x2022  %.0f GB FREE", g_free_gb);
         if (text_w_sp(m, k_tag, lbl, S(1)) > tw) wcscpy(lbl, L"INSTALL LOCATION");      /* (a narrow window: say less rather than cut it off) */
         if (text_w_sp(m, k_tag, lbl, S(1)) > tw) wcscpy(lbl, L"LOCATION");
         GdipCreatePen1(XA(255, SY_A2), (float)S(2) * 0.85f, 2, &pen);
@@ -2199,7 +1975,7 @@ static void sy_action(HDC m, void *G) {
         GdipDeletePen(pen);
         text_sp(m, k_tag, XC(SY_A1), sx + S(36), cyc - S(19), tw, S(18), lbl, DT_SINGLELINE | DT_END_ELLIPSIS, S(1));
         text(m, k_val, XC(SY_INK), sx + S(36), cyc - S(2), tw, S(24), g_game, DT_SINGLELINE | DT_PATH_ELLIPSIS);
-        sy_small_button(m, G, L.change, L"CHANGE", can, hot, 1);
+        sy_small_button(m, G, L.change, L"CHANGE", can, HOT_CHANGE, 1);
     } else {                                                             /* last played and play time: two chips - side by side, or one above the other when the window is narrow */
         const wchar_t *lbl[2] = { L"LAST PLAYED", L"PLAY TIME" }; wchar_t v[2][64]; int lw[2], cw[2], side;
         if (g_steam.ok) fmt_last(g_steam.last_played, v[0], 64); else wcscpy(v[0], L"\x2014");
@@ -2235,6 +2011,7 @@ static void sy_action(HDC m, void *G) {
 }
 
 /* ---- the bottom row: Patch notes (left) and the Server card (right: how it is, two numbers, and where things stand as a chip) */
+static void sy_note_heart(void *G, int x, int y, int lh) { (void)lh; sy_heart(G, (float)(x + S(8)), (float)(y + S(10)), SY_DP * 4.4f, 0, XA(255, SY_A1)); }
 static void sy_cards(HDC m, void *G) {
     RECT s = L.server, n = L.notes;
     int sw = s.right - s.left, sh = s.bottom - s.top, nw = n.right - n.left;
@@ -2248,7 +2025,7 @@ static void sy_cards(HDC m, void *G) {
     for (int i = 0; i < 2; i++) {
         int tx = s.left + S(24) + i * half;
         if (i) GdipFillRectangleI(G, hb, tx - S(14), s.top + S(54), 1, S(62));
-        wchar_t v[16]; if (val[i] >= 0) swprintf(v, 16, L"%d", val[i]); else wcscpy(v, L"\x2014");
+        wchar_t v[16]; if (val[i] >= 0) swprintf(v, 16, L"%d", av_num[i] < 0 ? val[i] : (int)(av_num[i] + 0.5f)); else wcscpy(v, L"\x2014");
         text(m, k_big, RGB(255, 255, 255), tx - S(2), s.top + S(37), half - S(16), S(62), v, DT_SINGLELINE);
         text_sp(m, k_tag, XC(SY_MUTED), tx, s.top + S(101), half - S(10), S(18), lbl[i], DT_SINGLELINE, S(1));
     }
@@ -2272,272 +2049,351 @@ static void sy_cards(HDC m, void *G) {
     text_sp(m, k_lbl, XC(SY_A1), n.left + S(24), n.top + S(14), S(200), S(22), L"PATCH NOTES", DT_SINGLELINE | DT_VCENTER, S(2));
     if (g_version) { wchar_t v[32]; swprintf(v, 32, L"VERSION %d", g_version);
         sy_tag(m, G, n.right - S(18), n.top + S(14), v, RGB(255, 255, 255), XA(255, SY_A1), XA(255, SY_A2), 0, 0); }
-    int tx = n.left + S(24), ty = n.top + S(52), tw = nw - S(52), th = n.bottom - S(20) - ty;
-    if (th > S(30)) {
-        g_content_h = draw_notes_text(m, tx, 0, tw, 1);
-        int maxs = g_content_h - th; if (maxs < 0) maxs = 0;
-        if (g_scroll > maxs) g_scroll = maxs; if (g_scroll < 0) g_scroll = 0;
-        SaveDC(m); IntersectClipRect(m, tx, ty, tx + tw, ty + th);
-        draw_notes_text(m, tx, ty - g_scroll, tw, 0);
-        RestoreDC(m, -1);
-        if (maxs > 0) { int thumb = th * th / g_content_h; if (thumb < S(30)) thumb = S(30);
-            rr_fill(G, n.right - S(14), ty + (th - thumb) * g_scroll / maxs, S(5), thumb, S(3), XA(130, SY_A2)); }
+    if (L.ntext.bottom - L.ntext.top > S(30)) {
+        NoteStyle ns = { k_h2, k_text, XC(SY_INK), RGB(212, 194, 202), S(12), S(6), S(10), S(20), sy_note_heart }; int none;
+        EnterCriticalSection(&g_cs); none = !g_notes || !g_notes[0]; LeaveCriticalSection(&g_cs);
+        if (none) text(m, k_h2, XC(SY_INK), L.ntext.left, L.ntext.top, L.ntext.right - L.ntext.left, S(26), L"No patch notes yet.", DT_SINGLELINE | DT_END_ELLIPSIS);
+        else { int maxs = notes_box(m, G, &ns, L.ntext), pos, len;
+            if (notes_thumb(maxs, L.ntext.top, L.ntext.bottom - L.ntext.top, S(30), &pos, &len)) rr_fill(G, n.right - S(14), pos, S(5), len, S(3), XA(96 + (int)(100.0f * av_thumb), SY_A2)); }
     }
 }
 
-/* ---- Settings: the same rows and the same boxes as layout_wh made for this skin */
-static void sy_settings(HDC m, void *G) {
-    { void *b; GdipCreateSolidFill(XA(SY_OV_A, SY_OV), &b); GdipFillRectangleI(G, b, 0, 0, L.W, L.H); GdipDeleteBrush(b); }      /* a dark plum veil over everything behind */
-    RECT s = L.set; int sw = s.right - s.left, x = s.left + S(24), top = s.top + S(54) + S(17), row = L.srow; float dp = SY_DP;
+/* ---- Settings: its card (the veil behind it is the machinery's) */
+static void sy_settings(HDC m, void *G, Surf *sf) {
+    RECT s = L.set; int sw = s.right - s.left, x = s.left + S(24), top = s.top + S(54) + S(17), row = L.srow; float dp = SY_DP; View v; view_get(&v); (void)sf;
     sy_glass(G, s, S(24), 1);
     sy_bow(G, (float)(x + S(10)), (float)(s.top + S(28)), (float)S(21));
     text_sp(m, k_lbl, XC(SY_A1), x + S(28), s.top + S(16), S(200), S(22), L"SETTINGS", DT_SINGLELINE | DT_VCENTER, S(2));
-    {   RECT r = L.sclose; int w = r.right - r.left, h = r.bottom - r.top, hot = g_hot == HOT_SCLOSE, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4); void *pen;
-        rr_fill(G, r.left, r.top, w, h, h / 2, hot ? ARGB(48, 255, 130, 180) : ARGB(22, 255, 255, 255)); rr_pen(G, r.left, r.top, w, h, h / 2, hot ? XA(200, SY_A2) : ARGB(44, 255, 214, 232), 1.4f * dp);
-        GdipCreatePen1(hot ? XA(255, SY_A1) : XA(255, SY_INK), (float)S(2) * 0.75f, 2, &pen);
-        GdipDrawLineI(G, pen, cx - k, cy - k, cx + k, cy + k); GdipDrawLineI(G, pen, cx - k, cy + k, cx + k, cy - k); GdipDeletePen(pen); }
+    {   RECT r = L.sclose; int w = r.right - r.left, h = r.bottom - r.top, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, k = S(4); float hot = av_hot[HOT_SCLOSE]; void *pen;
+        rr_fill(G, r.left, r.top, w, h, h / 2, ARGB(22, 255, 255, 255)); if (hot > 0.01f) rr_fill(G, r.left, r.top, w, h, h / 2, ARGB((int)(40.0f * hot), 255, 130, 180));
+        rr_pen(G, r.left, r.top, w, h, h / 2, XA(44 + (int)(156.0f * hot), rgb_mix(0xFFD6E8, SY_A2, hot)), 1.4f * dp);
+        GdipCreatePen1(XA(255, rgb_mix(SY_INK, SY_A1, hot)), (float)S(2) * 0.75f, 2, &pen);
+        GdipDrawLineI(G, pen, cx - k, cy - k, cx + k, cy + k); GdipDrawLineI(G, pen, cx - k, cy + k, cx + k, cy - k); GdipDeletePen(pen);
+        sy_focus(G, r, h / 2, av_foc[HOT_SCLOSE]); }
     { void *b; GdipCreateSolidFill(XA(44, 0xFF96C3), &b);                 /* a pink hairline under the heading, between the rows and above the footer */
       for (int i = 0; i <= 5; i++) GdipFillRectangleI(G, b, s.left + S(22), s.top + S(54) + i * row, sw - S(44), 1);
       GdipDeleteBrush(b); }
-    static const wchar_t *tt[2] = { L"Keep the launcher open while playing", L"Animations" };
-    static const wchar_t *sub[2] = { L"Off: the launcher hides when the game starts and comes back when you close the game.",
-                                     L"The opening, the closing, the drifting hearts and the light on the Play button." };
-    int on[2] = { g_stay_open, g_anim_pref };
     for (int i = 0; i < 2; i++) { RECT t = L.tog[i]; int by = top + i * row, tw = t.left - S(18) - x;
-        text(m, k_val, XC(SY_INK), x, by - S(5), tw, S(22), tt[i], DT_SINGLELINE | DT_END_ELLIPSIS);
-        text(m, k_sub, XC(SY_MUTED), x, by + S(19), tw, S(36), sub[i], DT_WORDBREAK);
-        sy_toggle(G, t, on[i], g_hot == (i ? HOT_TOG2 : HOT_TOG1)); }
-    {   int by = top + 2 * row, tw = L.sw[0].left - S(24) - x, show = g_hot >= HOT_THEME && g_hot <= HOT_THEME_LAST ? g_hot - HOT_THEME : g_theme;
+        text(m, k_val, XC(SY_INK), x, by - S(5), tw, S(22), SET_T[i], DT_SINGLELINE | DT_END_ELLIPSIS);
+        text(m, k_sub, XC(SY_MUTED), x, by + S(19), tw, S(36), SET_S[i], DT_WORDBREAK);
+        sy_toggle(G, t, av_tog[i], i ? HOT_TOG2 : HOT_TOG1); }
+    {   int by = top + 2 * row, tw = L.sw[0].left - S(24) - x, show = theme_shown();
         wchar_t line[96]; swprintf(line, 96, L"%ls  \x2022  %ls", THEMES[show].name, THEMES[show].about);
         text(m, k_val, XC(SY_INK), x, by - S(5), tw, S(22), L"Theme", DT_SINGLELINE);
         text(m, k_sub, XC(SY_MUTED), x, by + S(19), tw, S(36), line, DT_WORDBREAK);
-        for (int i = 0; i < NTHEMES; i++) sy_swatch(G, L.sw[i], &THEMES[i], i == g_theme, g_hot == HOT_THEME + i); }
-    {   RECT b = L.sfolder; int by = top + 3 * row, have = GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES, hot = have && g_hot == HOT_SFOLDER, tw = b.left - S(18) - x;
+        for (int i = 0; i < NTHEMES; i++) sy_pick(G, L.sw[i], i); }
+    {   RECT b = L.sfolder; int by = top + 3 * row, tw = b.left - S(18) - x;
         text(m, k_val, XC(SY_INK), x, by - S(5), tw, S(22), L"Game folder", DT_SINGLELINE);
         text(m, k_sub, XC(SY_MUTED), x, by + S(19), tw, S(18), g_game, DT_SINGLELINE | DT_PATH_ELLIPSIS);
-        sy_small_button(m, G, b, L"OPEN", have, hot, 0); }
-    {   RECT b = L.sunin; int by = top + 4 * row, can = uninstall_possible(), hot = can && g_hot == HOT_SUNIN, tw = b.left - S(18) - x;
+        sy_small_button(m, G, b, L"OPEN", v.have_dir, HOT_SFOLDER, 0); }
+    {   RECT b = L.sunin; int by = top + 4 * row, tw = b.left - S(18) - x;
         text(m, k_val, XC(SY_INK), x, by - S(5), tw, S(22), L"Uninstall the game", DT_SINGLELINE);
-        text(m, k_sub, XC(SY_MUTED), x, by + S(19), tw, S(36), can ? (g_unin_left && !g_installed_once ? L"Some files were in use and are still there. Close what uses them, then press Uninstall again."
-                                                                                                        : L"Deletes the game files from this PC. Your launcher settings stay.")
-                                                                 : !g_installed_once ? L"The game isn't installed on this PC."
-                                                                 : L"Not while the game is running or its files are being checked or downloaded.", DT_WORDBREAK);
-        sy_small_button(m, G, b, L"UNINSTALL", can, hot, 2); }
-    {   wchar_t foot[160]; int bn = PSO_BUILD;
-        static wchar_t fpw[24]; if (!fpw[0]) { unsigned char d[32]; char hx[65]; if (sha256_buf(FILES_PUB, 64, d)) { hex_of(d, 8, hx);
-            for (int i = 0, k = 0; i < 16; i++) { if (i && !(i % 4)) fpw[k++] = L' '; fpw[k++] = (wchar_t)toupper((unsigned char)hx[i]); fpw[k] = 0; } } }
-        swprintf(foot, 160, L"Launcher build %d  \x2022  Updates approved by " APPROVER_NAME L"  \x2022  key %ls", bn, fpw);
-        text(m, f_small, XC(0x9E768C), x, s.bottom - S(34), sw - S(48), S(18), foot, DT_SINGLELINE | DT_END_ELLIPSIS); }
+        text(m, k_sub, XC(SY_MUTED), x, by + S(19), tw, S(36), v.unin_sub, DT_WORDBREAK);
+        sy_small_button(m, G, b, L"UNINSTALL", v.can_unin, HOT_SUNIN, 2); }
+    text(m, f_small, XC(0x9E768C), x, s.bottom - S(34), sw - S(48), S(18), v.foot, DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
-/* Drawing every panel, picture and line of text afresh for each frame is what made the first version of this look
- * slow. Now the finished window (everything except what moves) is drawn once into a kept picture and drawn again
- * only when something in it changes (hover, state, progress, size). A frame is then: copy the kept picture, add what
- * moves (the turning arrow; in the Sayo skin its hearts). During the opening the four parts of the window (title bar,
- * picture panel, play bar, cards) are copied from the same kept picture at their rising positions with a fade, which
- * Windows does in one fast step each. */
-static HDC g_ui_dc; static HBITMAP g_ui_bm; static HGDIOBJ g_ui_old; static int g_ui_w, g_ui_h, g_ui_dirty = 1, g_dirty_all = 1; static RECT g_dirty_rc;
-static HBITMAP dib32(HDC ref, int w, int h, uint32_t **bits) {         /* a picture whose pixels can be reached directly */
-    BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0 } }; void *p = NULL;
-    HBITMAP bm = CreateDIBSection(ref, &bi, DIB_RGB_COLORS, &p, NULL, 0); if (bits) *bits = (uint32_t *)p; return bm;
+/* ---- the skin's boxes: the arrangement of build 34 (title bar, picture card, play bar, patch notes beside the server card) */
+static void sy_layout(void) {
+    int gap = S(14), acth = S(104), rw = S(330);
+    L.M = S(20); L.tb = S(58); g_rr_max = S(64); L.ipad = S(30);
+    int heroH = (L.W - 2 * L.M) * 10 / 38, maxH = L.H - L.tb - gap - acth - gap - S(200) - L.M;
+    if (heroH > maxH) heroH = maxH; if (heroH > S(380)) heroH = S(380); if (heroH < S(160)) heroH = S(160);
+    SetRect(&L.hero, L.M, L.tb, L.W - L.M, L.tb + heroH);
+    SetRect(&L.act, L.M, L.hero.bottom + gap, L.W - L.M, L.hero.bottom + gap + acth);
+    SetRect(&L.play, L.act.left + S(18), L.act.top + S(16), L.act.left + S(18) + S(252), L.act.top + S(16) + S(66));
+    SetRect(&L.bclose, L.W - L.M - S(32), S(13), L.W - L.M, S(45));
+    SetRect(&L.bmin, L.W - L.M - S(72), S(13), L.W - L.M - S(40), S(45));
+    SetRect(&L.gear, L.W - L.M - S(112), S(13), L.W - L.M - S(80), S(45));
+    SetRect(&L.title, L.M, S(13), L.M + S(260), S(45));
+    { int lg = S(20), th = L.title.bottom - L.title.top; SetRect(&L.logo, L.title.left + S(12), L.title.top + (th - lg) / 2, L.title.left + S(12) + lg, L.title.top + (th - lg) / 2 + lg); }
+    { int r = L.act.right - S(274) - S(22), w = S(92), hh = S(30), y = L.act.top + (acth - hh) / 2; SetRect(&L.change, r - w, y, r, y + hh); }
+    { int cy = L.act.bottom + gap; SetRect(&L.notes, L.M, cy, L.W - L.M - rw - gap, L.H - L.M); SetRect(&L.server, L.W - L.M - rw, cy, L.W - L.M, L.H - L.M); }
+    SetRect(&L.ntext, L.notes.left + S(24), L.notes.top + S(52), L.notes.right - S(28), L.notes.bottom - S(20));
+    L.nparts = 4; SetRect(&L.part[0], 0, 0, L.W, L.tb - S(6)); L.part[1] = rc_grow(L.hero, S(6), S(12)); L.part[2] = rc_grow(L.act, S(6), S(12));
+    { RECT c; UnionRect(&c, &L.notes, &L.server); L.part[3] = rc_grow(c, S(6), S(12)); }
+    L.dlmask = (1u << 2) | (1u << 3);
+    {   int top = set_card(S(520), S(54), S(76), S(50)) + S(17), row = L.srow, x = L.set.left, y = L.set.top, cw = L.set.right - L.set.left, rx = x + cw - S(24);
+        SetRect(&L.sclose, x + cw - S(48), y + S(13), x + cw - S(18), y + S(43));
+        for (int i = 0; i < 2; i++) SetRect(&L.tog[i], rx - S(50), top + i * row - S(2), rx, top + i * row + S(26));
+        { int d = S(28), g2 = S(12), x0 = rx - (NTHEMES * d + (NTHEMES - 1) * g2), sy = top + 2 * row - S(2); for (int i = 0; i < NTHEMES; i++) SetRect(&L.sw[i], x0 + i * (d + g2), sy, x0 + i * (d + g2) + d, sy + d); }
+        SetRect(&L.sfolder, rx - S(118), top + 3 * row - S(3), rx, top + 3 * row + S(27));
+        SetRect(&L.sunin, rx - S(118), top + 4 * row - S(3), rx, top + 4 * row + S(27)); }
 }
-static int hits(const RECT *a, const RECT *clip) { RECT t; return !clip || IntersectRect(&t, a, clip); }
+static void sy_paint(HDC m, void *G, Surf *s, const RECT *clip) {
+    (void)s;
+    if (hits(&L.part[0], clip)) { sy_title(m, G); sy_window_buttons(G); }
+    if (hits(&L.part[1], clip)) sy_hero(m, G);
+    if (hits(&L.part[2], clip)) sy_action(m, G);
+    if (hits(&L.part[3], clip)) sy_cards(m, G);
+}
+/* now and then a light runs over the main button */
+static void sy_sheen(Surf *s) {
+    if (!(g_motion && g_state == ST_READY && !g_updating && g_hot != HOT_PLAY) || fmod(now_s(), 6.5) >= 0.95) return;
+    RECT r = L.play; int w = r.right - r.left, h = r.bottom - r.top, rad = g_rr_max < h / 2 ? g_rr_max : h / 2;
+    float p = (float)(fmod(now_s(), 6.5) / 0.95), half = (float)S(34); p = p * p * (3 - 2 * p);
+    float cxs = (float)r.left - half * 2 + ((float)w + half * 4) * p;
+    for (int y = imax(r.top, s->y0); y < imin(r.bottom, s->y1); y++) {
+        int dy = y < r.top + rad ? r.top + rad - y : y >= r.bottom - rad ? y - (r.bottom - rad - 1) : 0;
+        for (int x = imax(r.left, s->x0); x < imin(r.right, s->x1); x++) {
+            int dx = x < r.left + rad ? r.left + rad - x : x >= r.right - rad ? x - (r.right - rad - 1) : 0;
+            if (dx && dy && dx * dx + dy * dy > rad * rad) continue;
+            float d = fabsf(((float)x + (float)(y - r.top) * 0.5f) - cxs) / half; if (d >= 1) continue;
+            float k = (1 - d) * (1 - d) * 0.34f; uint32_t c = s->px[(size_t)y * s->W + x];
+            int rr = (c >> 16) & 255, gg = (c >> 8) & 255, bb = c & 255;
+            rr += (int)((255 - rr) * k); gg += (int)((255 - gg) * k); bb += (int)((255 - bb) * k);
+            s->px[(size_t)y * s->W + x] = 0xFF000000u | ((uint32_t)rr << 16) | ((uint32_t)gg << 8) | (uint32_t)bb; } }
+}
+/* what the skin adds to every frame: the hearts and the two dots on the orbits (g_amb_t = the time they are at; it only runs
+   while Animations are on and the window is the one in use, so with Animations off the same things are there, standing
+   still), the light over the button, the turning ring */
+static void sy_fx(HDC m, Surf *s, float fade) {
+    if (!g_bgpx_ro || !s->px) return;
+    if (fade > 0.0f) sy_hearts_px(s->px, g_bgpx_ro, L.W, L.H, g_amb_t, fade, 0, NULL);
+    if (g_fx_dyn) sy_sheen(s);
+    if (fade > 0.0f || (g_fx_dyn && spinning() && sy_busy_on)) { void *G = graphics_on(m);
+        if (fade > 0.0f) sy_orb_dots(G, g_amb_t, fade, 0);
+        if (g_fx_dyn && spinning() && sy_busy_on) sy_spinner(G, sy_busy_cx, sy_busy_cy, (float)S(15), g_spin);
+        gflush(G); GdipDeleteGraphics(G); }
+}
+static const Skin SK_SAYO = { sy_fonts, sy_layout, sy_backdrop, sy_paint, sy_settings, sy_fx, sy_emblem, 60.0f, 0 };
+
+/* ------------------------------------------------------------ the kept pictures and a frame
+ * Drawing every panel, picture and line of text afresh for each frame would be slow. So three pictures are kept:
+ *   the background (g_lbg)  - what a look never changes at this window size: its backdrop, its art, the panels' bare surfaces;
+ *   the window (g_lui)      - the background with text, buttons and signs on it; drawn again, and only the part concerned,
+ *                             when something in it changes (the mouse, the state, progress, the size);
+ *   the Settings card (g_lset) - on its own, so that it can arrive and leave over the window.
+ * A frame is then: copy the window, let what changed fade over from how it was (g_lold), add what moves (the look's fx),
+ * lay the veil and the Settings card over it, and - right after another look was picked - let the old look fade away
+ * (g_ltr). During the opening the window's parts are copied from the same kept picture at their rising positions.
+ * build 35: all of this is done on the pixels themselves, so it costs the same on every PC and nothing waits for anything. */
+typedef struct { HDC dc; HBITMAP bm; HGDIOBJ old; uint32_t *px; int w, h; } Layer;      /* a picture whose pixels can be reached directly */
+static Layer g_lwall, g_lbg, g_lui, g_lset, g_lold, g_ltr, g_lbb;      /* the wall; the background (wall + pictures + panels); the window; the Settings card; the window as it was (content fading over); the last frame of the look before (looks fading over); a frame */
+static void *g_bg_banner;                                                /* the server's picture the kept background was made with */
+static int layer_fit(Layer *l, HDC ref, int w, int h) {                  /* 1 = it was made anew (what it held is gone) */
+    if (w < 1) w = 1; if (h < 1) h = 1;
+    if (l->dc && l->w == w && l->h == h) return 0;
+    if (l->dc) { SelectObject(l->dc, l->old); DeleteObject(l->bm); DeleteDC(l->dc); }
+    BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0 } }; void *p = NULL;
+    l->dc = CreateCompatibleDC(ref); l->bm = CreateDIBSection(ref, &bi, DIB_RGB_COLORS, &p, NULL, 0); l->old = SelectObject(l->dc, l->bm);
+    l->px = (uint32_t *)p; l->w = w; l->h = h; SetBkMode(l->dc, TRANSPARENT);
+    return 1;
+}
+static int g_ui_dirty = 1, g_dirty_all = 1, g_set_dirty = 1; static RECT g_dirty_rc;
+static float g_pf[NPARTS];                                               /* per part: how much of its old content still shows (1 -> 0) */
+#define TR_LEN 0.34                                                      /* seconds another look takes to fade over */
 static void bg_fill(HDC m, int x, int y, int w, int h) {                /* the window's own colour */
     void *G, *b;
     GdipCreateFromHDC(m, &G); GdipCreateSolidFill(XA(255, TH->bg), &b);
     GdipFillRectangleI(G, b, x, y, w, h); GdipDeleteBrush(b); GdipDeleteGraphics(G);
 }
-/* what lies behind the panels, kept: one colour - or, in the Sayo skin, its plum background with the lights and the dots */
-static HDC g_bg_dc; static HBITMAP g_bg_bm; static HGDIOBJ g_bg_old;
-static int g_bg_theme = -1;                                              /* the theme it was made for */
 static void bg_ensure(HDC ref) {
-    if (g_bg_dc && g_bg_w == L.W && g_bg_h == L.H && g_bg_theme == g_theme) return;
-    if (g_bg_dc) { SelectObject(g_bg_dc, g_bg_old); DeleteObject(g_bg_bm); DeleteDC(g_bg_dc); }
-    uint32_t *bits = NULL;
-    g_bg_dc = CreateCompatibleDC(ref); g_bg_bm = dib32(ref, L.W > 0 ? L.W : 1, L.H > 0 ? L.H : 1, &bits); g_bg_old = SelectObject(g_bg_dc, g_bg_bm);
-    g_bg_w = L.W; g_bg_h = L.H; g_bg_theme = g_theme;
-    bg_fill(g_bg_dc, 0, 0, L.W, L.H); SetBkMode(g_bg_dc, TRANSPARENT); GdiFlush();
-    if (SK && bits && L.W >= 64 && L.H >= 64) { sy_backdrop(bits); GdiFlush(); }
-    else if (g_pure) { free(g_pure); g_pure = NULL; g_pure_w = g_pure_h = 0; }      /* (another theme: the skin's copy of its background isn't needed) */
-    g_ui_dirty = g_dirty_all = 1;
+    void *ban; EnterCriticalSection(&g_imgcs); ban = g_banner; LeaveCriticalSection(&g_imgcs);
+    if (g_lbg.dc && g_lbg.w == L.W && g_lbg.h == L.H && g_bg_theme == g_theme && ban == g_bg_banner) return;
+    layer_fit(&g_lbg, ref, L.W, L.H); layer_fit(&g_lwall, ref, L.W, L.H); g_bg_theme = g_theme; g_bg_banner = ban; g_bgpx_ro = g_lbg.px;
+    if (!g_lbg.px || !g_lwall.px) return;
+    for (size_t i = 0, n = (size_t)(L.W > 0 ? L.W : 1) * (size_t)(L.H > 0 ? L.H : 1); i < n; i++) g_lbg.px[i] = 0xFF000000u | TH->bg;
+    if (L.W >= 64 && L.H >= 64) { Surf s = surf_make(g_lbg.px, L.W, L.H, NULL); void *G = graphics_on(g_lbg.dc);
+        TH->skin->backdrop(g_lbg.dc, G, &s, 0); gflush(G); memcpy(g_lwall.px, g_lbg.px, (size_t)L.W * L.H * 4);
+        TH->skin->backdrop(g_lbg.dc, G, &s, 1); gflush(G); GdipDeleteGraphics(G); }
+    else memcpy(g_lwall.px, g_lbg.px, (size_t)g_lwall.w * g_lwall.h * 4);
+    GdiFlush();
+    g_ui_dirty = g_dirty_all = 1; g_set_dirty = 1;
 }
-static void render_static(HDC m, const RECT *clip) {                    /* everything that doesn't move; clip = only this part changed */
-    int saved = SaveDC(m);
+static void render_static(const RECT *clip) {                           /* everything that doesn't move; clip = only this part changed */
+    HDC m = g_lui.dc; RECT full = { 0, 0, L.W, L.H }; int saved = SaveDC(m);
     if (clip) IntersectClipRect(m, clip->left, clip->top, clip->right, clip->bottom);
     SetBkMode(m, TRANSPARENT);
-    if (clip) BitBlt(m, clip->left, clip->top, clip->right - clip->left, clip->bottom - clip->top, g_bg_dc, clip->left, clip->top, SRCCOPY);
-    else BitBlt(m, 0, 0, L.W, L.H, g_bg_dc, 0, 0, SRCCOPY);
-    GdiFlush();
-    void *G; GdipCreateFromHDC(m, &G);
-    GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4); GdipSetInterpolationMode(G, 7);
-    RECT top = { 0, 0, L.W, L.tb }, hero = L.hero, act = L.act, cards; UnionRect(&cards, &L.notes, &L.server);
-    if (SK) { InflateRect(&hero, S(6), S(12)); InflateRect(&act, S(6), S(12)); InflateRect(&cards, S(6), S(12)); }      /* (the skin's cards have a soft shadow) */
-    else { InflateRect(&hero, 1, 1); InflateRect(&act, 1, 1); InflateRect(&cards, 1, 1); }                              /* (a panel's hairline lies half outside its box) */
-    if (hits(&top, clip)) { draw_title(m, G); draw_window_buttons(G); }
-    if (hits(&hero, clip)) draw_hero(m, G);
-    if (hits(&act, clip)) draw_action(m, G);
-    if (hits(&cards, clip)) draw_cards(m, G);
-    if (g_settings) draw_settings(m, G);
-    GdipDeleteGraphics(G);
+    Surf s = surf_make(g_lui.px, L.W, L.H, clip);
+    sf_from(&s, g_lbg.px, clip ? *clip : full, 0, 0, 1.0f);
+    void *G = graphics_on(m);
+    TH->skin->paint(m, G, &s, clip);
+    gflush(G); GdipDeleteGraphics(G);
     RestoreDC(m, saved);
 }
+static RECT set_region(void) { RECT r = rc_grow(L.set, L.setpad, L.setpad), w = { 0, 0, L.W, L.H }, o; IntersectRect(&o, &r, &w); return o; }
+static void render_set(void) {                                          /* the Settings card on the veiled window, into its own picture */
+    HDC m = g_lset.dc; RECT r = set_region(); int saved = SaveDC(m);
+    IntersectClipRect(m, r.left, r.top, r.right, r.bottom); SetBkMode(m, TRANSPARENT);
+    Surf s = surf_make(g_lset.px, L.W, L.H, &r);
+    sf_from(&s, g_lui.px, r, 0, 0, 1.0f); sf_veil(&s, TH->veil, TH->veil_a);
+    void *G = graphics_on(m);
+    TH->skin->settings(m, G, &s);
+    gflush(G); GdipDeleteGraphics(G);
+    RestoreDC(m, saved);
+}
+static int g_heavy;                  /* the frame being made drew the whole window anew (new state, size or look): that is not what a frame costs */
 static void ui_ensure(HDC ref) {
     bg_ensure(ref);
-    if (!g_ui_dc || g_ui_w != L.W || g_ui_h != L.H) {
-        if (g_ui_dc) { SelectObject(g_ui_dc, g_ui_old); DeleteObject(g_ui_bm); DeleteDC(g_ui_dc); }
-        g_ui_dc = CreateCompatibleDC(ref); g_ui_bm = dib32(ref, L.W > 0 ? L.W : 1, L.H > 0 ? L.H : 1, NULL);
-        g_ui_old = SelectObject(g_ui_dc, g_ui_bm); g_ui_w = L.W; g_ui_h = L.H; g_ui_dirty = g_dirty_all = 1;
+    if (layer_fit(&g_lui, ref, L.W, L.H)) g_ui_dirty = g_dirty_all = 1;
+    if (g_ui_dirty) { int all = g_dirty_all; RECT rc = g_dirty_rc; g_ui_dirty = g_dirty_all = 0; SetRectEmpty(&g_dirty_rc); render_static(all ? NULL : &rc); if (all) g_heavy = 1; if (g_settings) g_set_dirty = 1; }
+    if (g_settings || av_set > 0.002f) {
+        if (layer_fit(&g_lset, ref, L.W, L.H)) { g_set_dirty = 1; if (!g_settings) av_set = 0; }
+        if (g_set_dirty && g_settings) { g_set_dirty = 0; render_set(); }
     }
-    if (g_ui_dirty) { int all = g_dirty_all; RECT rc = g_dirty_rc; g_ui_dirty = g_dirty_all = 0; SetRectEmpty(&g_dirty_rc); render_static(g_ui_dc, all ? NULL : &rc); }
 }
-/* the Sayo skin only: now and then a light runs over its main button */
-static int sheen_on(void) { return SK && g_motion && g_state == ST_READY && !g_settings && !g_updating && !g_outro_on && fmod(now_s(), 6.5) < 0.95 && g_hot != HOT_PLAY; }
-static void sheen_px(uint32_t *px, int W, int H) {
-    if (!sheen_on()) return;
-    RECT r = L.play; int w = r.right - r.left, h = r.bottom - r.top, rad = g_rr_max < h / 2 ? g_rr_max : h / 2;
-    float p = (float)(fmod(now_s(), 6.5) / 0.95), half = (float)S(34); p = p * p * (3 - 2 * p);
-    float cxs = (float)r.left - half * 2 + ((float)w + half * 4) * p;
-    for (int y = r.top; y < r.bottom; y++) { if (y < 0 || y >= H) continue;
-        int dy = y < r.top + rad ? r.top + rad - y : y >= r.bottom - rad ? y - (r.bottom - rad - 1) : 0;
-        for (int x = r.left; x < r.right; x++) { if (x < 0 || x >= W) continue;
-            int dx = x < r.left + rad ? r.left + rad - x : x >= r.right - rad ? x - (r.right - rad - 1) : 0;
-            if (dx && dy && dx * dx + dy * dy > rad * rad) continue;
-            float d = fabsf(((float)x + (float)(y - r.top) * 0.5f) - cxs) / half; if (d >= 1) continue;
-            float k = (1 - d) * (1 - d) * 0.34f; uint32_t c = px[y * W + x];
-            int rr = (c >> 16) & 255, gg = (c >> 8) & 255, bb = c & 255;
-            rr += (int)((255 - rr) * k); gg += (int)((255 - gg) * k); bb += (int)((255 - bb) * k);
-            px[y * W + x] = (c & 0xFF000000u) | ((uint32_t)rr << 16) | ((uint32_t)gg << 8) | (uint32_t)bb; } }
+/* the veil and the Settings card over a frame. p = how far the card has arrived (0 .. 1) */
+static void settings_over(Surf *f) {
+    float p = av_set; if (p <= 0.002f || !g_lset.px || g_lset.w != L.W || g_lset.h != L.H) return;
+    int style = TH->skin->card; float e = ease_out(p), a, sc = 1, dy = 0, ev = e;
+    if (style == 2) { float q = floorf(p * 4.0f + 0.01f) / 4.0f; int unit = imax(1, (int)(2.0f * DP + 0.25f)); ev = q; a = q > 0 ? 1.0f : 0.0f; dy = (float)(((int)((1 - q) * SF(40)) / unit) * unit); }
+    else if (style == 1) { a = ease_out(clamp01(p * 1.7f)); sc = 0.95f + 0.05f * ease_back(p); dy = (1 - e) * SF(8); }
+    else { a = ease_out(clamp01(p * 1.6f)); dy = (1 - e) * SF(20); }
+    sf_veil(f, TH->veil, TH->veil_a * ev);
+    if (a <= 0) return;
+    {   /* the card's shadow reaches beyond its box: there only the difference it makes is laid over the frame, so what moves behind the veil stays whole */
+        RECT r = set_region(), c = L.set; int vk = (int)(TH->veil_a * 256.0f), vr = (int)((TH->veil >> 16) & 255), vg = (int)((TH->veil >> 8) & 255), vb = (int)(TH->veil & 255), ka = (int)(a * 256.0f);
+        for (int yy = imax(r.top, f->y0); yy < imin(r.bottom, f->y1); yy++) { uint32_t *q = f->px + (size_t)yy * f->W; const uint32_t *sp = g_lset.px + (size_t)yy * f->W, *up = g_lui.px + (size_t)yy * f->W;
+            for (int xx = imax(r.left, f->x0); xx < imin(r.right, f->x1); xx++) {
+                if (yy >= c.top && yy < c.bottom && xx >= c.left && xx < c.right) { xx = c.right - 1; continue; }
+                uint32_t sv = sp[xx], uv = up[xx]; int ur = (int)((uv >> 16) & 255), ug = (int)((uv >> 8) & 255), ub = (int)(uv & 255);
+                ur += ((vr - ur) * vk) >> 8; ug += ((vg - ug) * vk) >> 8; ub += ((vb - ub) * vk) >> 8;
+                int dr = (((int)((sv >> 16) & 255) - ur) * ka) >> 8, dg = (((int)((sv >> 8) & 255) - ug) * ka) >> 8, db = (((int)(sv & 255) - ub) * ka) >> 8;
+                if (dr | dg | db) px_plus(q + xx, dr, dg, db); } } }
+    sf_from_scaled(f, g_lset.px, L.set, sc, dy, a);
 }
-static void blend_from(HDC m, HDC from, RECT c, int dy, float e) {
-    if (c.left < 0) c.left = 0; if (c.top < 0) c.top = 0; if (c.right > L.W) c.right = L.W; if (c.bottom > L.H) c.bottom = L.H;
-    int cw = c.right - c.left, vis = c.bottom - c.top; if (c.top + dy + vis > L.H) vis = L.H - c.top - dy;
-    if (cw <= 0 || vis <= 0 || e <= 0.004f) return;
-    if (e > 1) e = 1;
-    BLENDFUNCTION bf = { AC_SRC_OVER, 0, (BYTE)(e * 255.0f), 0 };
-    GdiAlphaBlend(m, c.left, c.top + dy, cw, vis, from, c.left, c.top, cw, vis, bf);
+/* another look was picked: the old one, as it was on screen, fades away over the new one - in the pixel look in small squares */
+static void theme_over(Surf *f) {
+    double p = (now_s() - g_theme_t0) / TR_LEN;
+    if (p < 0 || p >= 1 || !g_ltr.px || g_ltr.w != L.W || g_ltr.h != L.H) return;
+    if (TH->skin->card == 2) {
+        static const unsigned char bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        int unit = imax(1, (int)(2.0f * DP + 0.25f)) * 2, lim = (int)(p * 17.0);
+        for (int yy = f->y0; yy < f->y1; yy++) { uint32_t *q = f->px + (size_t)yy * f->W; const uint32_t *o = g_ltr.px + (size_t)yy * f->W; int by = (yy / unit) & 3;
+            for (int xx = f->x0; xx < f->x1; xx++) if (bayer[by * 4 + ((xx / unit) & 3)] >= lim) q[xx] = o[xx]; }
+        return; }
+    RECT full = { 0, 0, L.W, L.H }; sf_from(f, g_ltr.px, full, 0, 0, 1.0f - ease_io((float)p));
 }
-static void compose(HDC m, uint32_t *px) {                              /* one frame into m (px = m's pixels) */
-    ui_ensure(m);
-    double t = intro_t(); int intro = g_intro_on; void *G;
-    RECT full = { 0, 0, L.W, L.H }, parts[4];                             /* the four parts that open and close one after the other */
-    SetRect(&parts[0], 0, 0, L.W, L.tb - S(6)); parts[1] = L.hero; parts[2] = L.act; UnionRect(&parts[3], &L.notes, &L.server);
-    for (int k = 1; k < 4; k++) InflateRect(&parts[k], SK ? S(6) : S(2), SK ? S(12) : S(2));
-    SetBkMode(m, TRANSPARENT);
-    if (g_outro_on) {                                                    /* closing: the reverse of the opening, quick. Cards first, title last */
-        double ot = outro_t();
-        bg_fill(m, 0, 0, L.W, L.H); GdiFlush();
-        if (g_settings) { blend_from(m, g_ui_dc, full, 0, 1.0f - seg(ot, 0.0, 0.30)); if (SK) { GdiFlush(); sy_fx(m, px, 1.0f - seg(ot, 0.0, 0.14)); } return; }
-        blend_from(m, g_bg_dc, full, 0, 1.0f - seg(ot, 0.10, 0.30));
-        for (int k = 0; k < 4; k++) {
-            static const double start[4] = { 0.10, 0.07, 0.035, 0.0 };
-            double p = (ot - start[k]) / 0.27; if (p < 0) p = 0; if (p > 1) p = 1;
-            float e = 1.0f - (float)(p * p * p);
-            blend_from(m, g_ui_dc, parts[k], (int)((1 - e) * (float)S(26)), e);
-        }
-        if (SK) { GdiFlush(); sy_fx(m, px, 1.0f - seg(ot, 0.0, 0.14)); }  /* (the skin's hearts go first) */
-        return;
-    }
-    if (!intro) {
-        BitBlt(m, 0, 0, L.W, L.H, g_ui_dc, 0, 0, SRCCOPY); GdiFlush();
-        sheen_px(px, L.W, L.H);
-        if (SK) sy_fx(m, px, 1.0f);                                       /* build 34, the Sayo skin: the hearts and the dots on the orbits */
-        if (spinning() && g_arrow_on && !g_settings) { GdipCreateFromHDC(m, &G); GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4);
-            if (SK) sy_spinner(G, g_arrow_cx, g_arrow_cy, (float)S(15), g_spin);
-            else draw_update_arrow(G, g_arrow_cx, g_arrow_cy, (float)S(7), g_spin, g_arrow_col);
-            GdipDeleteGraphics(G); }
-        return;
-    }
-    /* the opening */
-    if (SK) g_fx_since = now_s();                                        /* (the skin's hearts come in when it is over) */
-    float in = seg(t, 0.10, 0.60), fly = seg(t, 1.18, 0.62), name = seg(t, 0.48, 0.55), out = seg(t, 1.08, 0.36), line = seg(t, 0.58, 0.62);
-    RECT tl; title_logo_rect(&tl);
+static void compose_intro(HDC m, Surf *f) {                             /* the opening: the logo arrives in the middle with the name under it, flies to its place, the parts rise */
+    double t = intro_t(); void *G; RECT full = { 0, 0, L.W, L.H }, tl = L.logo;
+    int dark = (((TH->bg >> 16) & 255) * 77 + ((TH->bg >> 8) & 255) * 150 + (TH->bg & 255) * 29) >> 8 < 128;
+    g_fx_since = now_s();                                                /* (a look's slow movement comes in when the opening is over) */
+    float in = seg(t, 0.06, 0.46), fly = seg(t, 0.84, 0.52), name = seg(t, 0.28, 0.42), out = seg(t, 0.76, 0.28), line = seg(t, 0.36, 0.46);
     float big = (float)S(112) * (0.84f + 0.16f * in), small = (float)(tl.right - tl.left), sz = big + (small - big) * fly;
     float cx0 = L.W / 2.0f, cy0 = L.H / 2.0f - (float)S(34), cx1 = (tl.left + tl.right) / 2.0f, cy1 = (tl.top + tl.bottom) / 2.0f;
     float cx = cx0 + (cx1 - cx0) * fly, cy = cy0 + (cy1 - cy0) * fly;
-    bg_fill(m, 0, 0, L.W, L.H);
-    blend_from(m, g_bg_dc, full, 0, seg(t, 1.16, 0.95));                  /* (the skin's background comes out of the dark) */
-    GdiFlush();
-    if (t < 1.86) glow_px(px, L.W, L.H, cx, cy, sz * 0.5f + (float)S(120) * (1 - fly), 46.0f * in * (1 - fly));      /* the soft light behind the logo */
-    int arrow_ok = 0;
-    for (int k = 0; k < 4; k++) {                                        /* each part rises into place and comes out of the dark, one after the other */
-        static const double start[4] = { 1.30, 1.40, 1.52, 1.64 };
-        float e = seg(t, start[k], 0.74); if (e <= 0.004f) continue;
-        int dy = (int)((1 - e) * (float)S(34));
-        blend_from(m, g_ui_dc, parts[k], dy, e);
-        if (k == 0 && t < 1.80) BitBlt(m, tl.left - 1, tl.top - 1 + dy, tl.right - tl.left + 2, tl.bottom - tl.top + 2, g_bg_dc, tl.left - 1, tl.top - 1, SRCCOPY);      /* the logo is still on its way to this spot */
-        if (k == 2 && e > 0.985f) arrow_ok = 1;
+    for (size_t i = 0, n = (size_t)L.W * L.H; i < n; i++) f->px[i] = 0xFF000000u | TH->bg;
+    sf_from(f, g_lwall.px, full, 0, 0, seg(t, 0.84, 0.74));              /* the look's wall comes out of its plain colour */
+    if (TH->skin->stage) TH->skin->stage(m, f, g_lui.px, 0, t);
+    if (dark && t < 1.42) glow_px(f->px, L.W, L.H, cx, cy, sz * 0.5f + (float)S(120) * (1 - fly), 46.0f * in * (1 - fly));      /* the soft light behind the logo */
+    int all_in = 0;
+    double gapk = L.nparts > 5 ? 0.34 / (double)(L.nparts - 1) : 0.085;
+    for (int k = 0; k < L.nparts; k++) {                                 /* each part rises into place and comes out of the dark, one after the other */
+        float e = seg(t, 0.96 + gapk * k, 0.60); if (e <= 0.004f) continue;
+        int dy = (int)((1 - e) * (float)S(30));
+        sf_from(f, g_lui.px, L.part[k], 0, dy, e);
+        if (k == 0 && t < 1.40) sf_from(f, g_lbg.px, rc_grow(tl, 1, 1), 0, dy, e);      /* the logo is still on its way to this spot */
+        if (k == L.nparts - 1 && e > 0.985f) all_in = 1;
     }
-    GdipCreateFromHDC(m, &G); GdipSetSmoothingMode(G, 4); GdipSetPixelOffsetMode(G, 4); GdipSetInterpolationMode(G, 7);
-    if (arrow_ok && spinning() && g_arrow_on) { if (SK) sy_spinner(G, g_arrow_cx, g_arrow_cy, (float)S(15), g_spin); else draw_update_arrow(G, g_arrow_cx, g_arrow_cy, (float)S(7), g_spin, g_arrow_col); }
-    if (t < 1.86) {                                                      /* the logo arrives in the middle with the name under it, then flies to its place in the title */
+    sf_from(f, g_lui.px, full, 0, 0, seg(t, INTRO_END - 0.26, 0.26));     /* what lies between the parts (their shadows) comes last, so nothing jumps when the opening ends */
+    if (TH->skin->stage) TH->skin->stage(m, f, g_lui.px, 1, t);
+    if (all_in) { g_fx_dyn = 1; TH->skin->fx(m, f, 0.0f); }             /* (the busy sign is there as soon as its button is) */
+    GdiFlush();
+    G = graphics_on(m);
+    if (t < 1.40) {
         int lx = (int)(cx - sz / 2), ly = (int)(cy - sz / 2), ls = (int)sz;
         EnterCriticalSection(&g_imgcs);
-        if (g_logo && in > 0.01f) GdipDrawImageRectRectI(G, g_logo, lx, ly, ls, ls, 0, 0, 128, 128, 2, NULL, NULL, NULL);
+        if (g_logo && in > 0.01f) { if (dark) img_alpha(G, g_logo, lx, ly, ls, ls, in); else img_tint(G, g_logo, lx, ly, ls, ls, TH->ink, in); }      /* (the logo is white: on a light look it is printed in the look's ink) */
         LeaveCriticalSection(&g_imgcs);
-        if (in < 0.996f) { void *b; GdipCreateSolidFill(XA((int)((1 - in) * 255), TH->bg), &b); GdipFillRectangleI(G, b, lx - 2, ly - 2, ls + 4, ls + 4); GdipDeleteBrush(b); }
         float na = name * (1 - out);
         if (na > 0.01f) {
             int ny = (int)(cy0 + (float)S(112) / 2 + (float)S(30) + (1 - name) * (float)S(12)), sp1 = S(4), sp2 = S(7);
             int w1 = text_w_sp(m, f_splash, L"PSO UE4", sp1), w2 = text_w_sp(m, f_splash2, L"LAUNCHER", sp2);
+            gflush(G);
             text_sp(m, f_splash, fade_col(C_INK, na), (L.W - w1) / 2, ny, w1 + S(12), S(42), L"PSO UE4", DT_SINGLELINE, sp1);
             text_sp(m, f_splash2, fade_col(C_DIM, na), (L.W - w2) / 2, ny + S(46), w2 + S(14), S(20), L"LAUNCHER", DT_SINGLELINE, sp2);
             int lw = (int)((float)S(210) * line), la = (int)(150 * (1 - out)), lyy = ny + S(78);
-            if (lw > 2 && la > 0) { hgrad(G, L.W / 2 - lw / 2, lyy, lw / 2, 1, ARGB(0, 255, 255, 255), ARGB(la, 255, 255, 255)); hgrad(G, L.W / 2, lyy, lw / 2, 1, ARGB(la, 255, 255, 255), ARGB(0, 255, 255, 255)); }
+            if (lw > 2 && la > 0) { hgrad(G, L.W / 2 - lw / 2, lyy, lw / 2, 1, XA(0, TH->ink), XA(la, TH->ink)); hgrad(G, L.W / 2, lyy, lw / 2, 1, XA(la, TH->ink), XA(0, TH->ink)); }
         }
     }
-    GdipDeleteGraphics(G);
+    gflush(G); GdipDeleteGraphics(G);
     if (t >= INTRO_END) g_intro_on = 0;
 }
-static HDC g_bb_dc; static HBITMAP g_bb_bm; static HGDIOBJ g_bb_old; static int g_bb_w, g_bb_h; static uint32_t *g_bb_px;
+static void compose(HDC m, uint32_t *px) {                              /* one frame into m (px = m's pixels) */
+    ui_ensure(m);
+    Surf f = surf_make(px, L.W, L.H, NULL); RECT full = { 0, 0, L.W, L.H };
+    if (!px || !g_lui.px || !g_lbg.px || !g_lwall.px || g_lwall.w != L.W || g_lwall.h != L.H) return;
+    SetBkMode(m, TRANSPARENT);
+    if (g_intro_on && !g_outro_on) { compose_intro(m, &f); return; }
+    float fade = (float)((now_s() - g_fx_since) / 0.9); fade = fade >= 1 ? 1.0f : fade <= 0 ? 0.0f : fade;
+    if (g_outro_on && av_set < 0.5f) {                                   /* closing: the reverse of the opening, quick. The last part first, the title bar last */
+        double ot = outro_t();
+        if (TH->skin->stage && TH->skin->stage(m, &f, g_lui.px, 2, ot)) return;
+        for (size_t i = 0, n = (size_t)L.W * L.H; i < n; i++) px[i] = 0xFF000000u | TH->bg;
+        sf_from(&f, g_lwall.px, full, 0, 0, 1.0f - seg(ot, 0.08, 0.28));
+        for (int k = 0; k < L.nparts; k++) {
+            double p = (ot - 0.028 * (L.nparts - 1 - k)) / 0.25; if (p < 0) p = 0; if (p > 1) p = 1;
+            float e = 1.0f - (float)(p * p * p);
+            sf_from(&f, g_lui.px, L.part[k], 0, (int)((1 - e) * (float)S(24)), e);
+        }
+        g_fx_dyn = 0; TH->skin->fx(m, &f, fade * (1.0f - seg(ot, 0.0, 0.12))); g_fx_dyn = 1;      /* (what drifts goes first) */
+        return;
+    }
+    sf_from(&f, g_lui.px, full, 0, 0, 1.0f);
+    if (g_lold.px && g_lold.w == L.W && g_lold.h == L.H)
+        for (int k = 0; k < L.nparts; k++) if (g_pf[k] > 0.004f) sf_from(&f, g_lold.px, L.part[k], 0, 0, smooth01(g_pf[k]));
+    g_fx_dyn = 1; TH->skin->fx(m, &f, fade);
+    GdiFlush();
+    settings_over(&f);
+    theme_over(&f);
+    if (g_outro_on) sf_veil(&f, TH->bg, seg(outro_t(), 0.0, 0.30));       /* closing with Settings open: everything fades together */
+}
+static double real_now(void) { static LARGE_INTEGER fq; LARGE_INTEGER t; if (!fq.QuadPart) QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t); return (double)t.QuadPart / (double)fq.QuadPart; }
+static double g_cost;                                                    /* how long a frame takes to make (seconds, smoothed): slow PCs get their slow movement less often */
+#ifdef PSO_SHOT
+static unsigned g_stat_drawn; static double g_stat_cost; static int g_stat_heavy;      /* (test build: frames made; the last one's time, to the window and all; did it draw everything anew) */
+#endif
 static void draw_to(HDC dc) {
     if (L.W <= 0 || L.H <= 0) return;
-    if (!g_bb_dc || g_bb_w != L.W || g_bb_h != L.H) {
-        if (g_bb_dc) { SelectObject(g_bb_dc, g_bb_old); DeleteObject(g_bb_bm); DeleteDC(g_bb_dc); }
-        g_bb_dc = CreateCompatibleDC(dc); g_bb_bm = dib32(dc, L.W, L.H, &g_bb_px); g_bb_old = SelectObject(g_bb_dc, g_bb_bm); g_bb_w = L.W; g_bb_h = L.H;
-    }
-    compose(g_bb_dc, g_bb_px);
-    BitBlt(dc, 0, 0, L.W, L.H, g_bb_dc, 0, 0, SRCCOPY);
+    layer_fit(&g_lbb, dc, L.W, L.H);
+    double t0 = real_now();
+    compose(g_lbb.dc, g_lbb.px);
+    double c = real_now() - t0; int heavy = g_heavy; g_heavy = 0;
+    if (!heavy) g_cost = g_cost > 0 ? g_cost * 0.92 + c * 0.08 : c;
+    BitBlt(dc, 0, 0, L.W, L.H, g_lbb.dc, 0, 0, SRCCOPY);
+#ifdef PSO_SHOT
+    g_stat_drawn++; g_stat_cost = real_now() - t0; g_stat_heavy = heavy;
+#endif
 }
 static void paint(HWND h) { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); draw_to(dc); EndPaint(h, &ps); }
-/* Is anything moving? The opening always; the dots only while this window is the one in use and the game isn't running. */
-/* build 34: the Sayo skin's hearts and orbits move while Animations are on, the window is the one in use and the game isn't running */
-static int amb_on(HWND h) { return SK && g_motion && g_state != ST_RUNNING && IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h; }
-static int anim_active(HWND h) { return g_intro_on || g_outro_on || ((spinning() || (sheen_on() && GetForegroundWindow() == h)) && IsWindowVisible(h) && !IsIconic(h)) || amb_on(h); }
-/* One frame of movement. Called once per screen refresh from the main loop (see wWinMain), so the opening and the dots
- * run at the monitor's own rate (60, 144, 240 ...) with even spacing, instead of at the uneven pace of a Windows timer. */
-static double g_frame_last;
-static void frame(HWND h) {
-    double now = now_s(), dt = g_frame_last > 0 ? now - g_frame_last : 1.0 / 60; g_frame_last = now;
-    if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
-    g_spin = (float)fmod(now * 300.0, 360.0);
-    if (amb_on(h)) {                                                    /* the skin's slow drift: its clock runs, but it is drawn sixty-odd times a second at most, however fast the screen is */
-        static double shown; g_amb_t += dt;
-        if (!g_intro_on && !g_outro_on && !spinning() && !sheen_on()) { if (now - shown < 0.0125) return; shown = now; } }
-    HDC dc = GetDC(h); draw_to(dc); ReleaseDC(h, dc); ValidateRect(h, NULL);
-    if (g_outro_on) {                                                   /* closing: the whole window fades with it, then it is gone */
-        double ot = outro_t(), a = 1.0 - (ot - 0.16) / 0.27; if (a > 1) a = 1; if (a < 0) a = 0;
-        SetLayeredWindowAttributes(h, 0, (BYTE)(a * 255.0), LWA_ALPHA);
-        if (ot >= OUTRO_END) DestroyWindow(h);
-    }
-}
+/* Is anything moving? The opening and closing always; a look's own slow movement only while Animations are on, this window
+ * is the one in use and the game isn't running. */
+static int win_shown(HWND h) { return g_robot || (IsWindowVisible(h) && !IsIconic(h)); }
+static int amb_on(HWND h) { return g_motion && TH->skin->fps > 0 && g_state != ST_RUNNING && win_shown(h) && (g_robot || GetForegroundWindow() == h); }
+static int anim_active(HWND h) { return g_intro_on || g_outro_on || g_anim_busy || (spinning() && win_shown(h)) || amb_on(h); }
+
 /* ------------------------------------------------------------ window */
-static void touch(HWND h) { g_ui_dirty = g_dirty_all = 1; InvalidateRect(h, NULL, FALSE); }      /* the kept picture must be drawn again */
-static void touch_rc(HWND h, const RECT *rc) {                          /* ... only this part of it */
+static void touch(HWND h) { g_ui_dirty = g_dirty_all = 1; g_set_dirty = 1; if (h) InvalidateRect(h, NULL, FALSE); }      /* the kept pictures must be drawn again */
+static void touch_rc(HWND h, const RECT *rc) {                          /* ... only this part of the window */
     if (!g_dirty_all) { RECT u; UnionRect(&u, &g_dirty_rc, rc); g_dirty_rc = u; }
-    g_ui_dirty = 1; InvalidateRect(h, rc, FALSE);
+    g_ui_dirty = 1; if (h) InvalidateRect(h, rc, FALSE);
 }
-static void touch_item(HWND h, int item) {
-    RECT top = { 0, 0, L.W, L.tb };
-    if (item == HOT_PLAY || item == HOT_CHANGE) touch_rc(h, &L.act);
-    else if (item == HOT_MIN || item == HOT_CLOSE || item == HOT_GEAR) touch_rc(h, &top);
-    else if (item >= HOT_SCLOSE && item < HOT_SOUT) touch_rc(h, &L.set);
+static void touch_set(HWND h) { g_set_dirty = 1; if (h) { RECT r = set_region(); InvalidateRect(h, &r, FALSE); } }      /* ... only the Settings card */
+static void touch_part_of(HWND h, const RECT *r) {                      /* the part (or parts) of the window this box lies in */
+    RECT t; int any = 0;
+    for (int k = 0; k < L.nparts; k++) if (IntersectRect(&t, &L.part[k], r)) { touch_rc(h, &L.part[k]); any = 1; }
+    if (!any) touch_rc(h, r);
+}
+static void touch_item(HWND h, int item) {                              /* a thing that can be pointed at: its box and what reaches beyond it */
+    const RECT *r = item == HOT_PLAY ? &L.play : item == HOT_CHANGE ? &L.change : item == HOT_MIN ? &L.bmin : item == HOT_CLOSE ? &L.bclose : item == HOT_GEAR ? &L.gear : NULL;
+    if (r) { RECT g = rc_grow(*r, L.ipad, L.ipad); touch_rc(h, &g); }
+    else if (item >= HOT_SCLOSE && item < HOT_SOUT) touch_set(h);
+}
+/* what the window says has changed (the state, the notes, the numbers, the Steam account): its parts fade over from how they were */
+static void content_changed(HWND h) {
+    if (g_motion && h && g_lui.px && !g_intro_on && !g_outro_on && g_lui.w == L.W && g_lui.h == L.H && win_shown(h)) {
+        HDC dc = GetDC(h); layer_fit(&g_lold, dc, L.W, L.H); ReleaseDC(h, dc);
+        if (g_lold.px) { memcpy(g_lold.px, g_lui.px, (size_t)L.W * L.H * 4); for (int k = 0; k < L.nparts; k++) g_pf[k] = 1.0f; kick(); }
+    }
+    touch(h);
 }
 static int hit_item(int x, int y) {
     if (g_settings) {                                                    /* the card is on top: only its own controls count */
         if (in_rect(&L.sclose, x, y)) return HOT_SCLOSE;
         if (in_rect(&L.tog[0], x, y)) return HOT_TOG1;
         if (in_rect(&L.tog[1], x, y)) return HOT_TOG2;
-        for (int i = 0; i < NTHEMES; i++) { RECT r = L.sw[i]; InflateRect(&r, S(4), S(4)); if (in_rect(&r, x, y)) return HOT_THEME + i; }      /* (the ring counts too) */
+        for (int i = 0; i < NTHEMES; i++) { RECT r = L.sw[i]; InflateRect(&r, S(3), S(3)); if (in_rect(&r, x, y)) return HOT_THEME + i; }      /* (the ring counts too) */
         if (in_rect(&L.sfolder, x, y)) return HOT_SFOLDER;
         if (in_rect(&L.sunin, x, y)) return HOT_SUNIN;
         return in_rect(&L.set, x, y) ? HOT_NONE : HOT_SOUT;
@@ -2549,11 +2405,69 @@ static int hit_item(int x, int y) {
     if (loc_shown() && g_state == ST_NEED && in_rect(&L.change, x, y)) return HOT_CHANGE;
     return HOT_NONE;
 }
+/* every travelling value a frame further (see "nothing jumps" above). Returns 1 while something is still on its way */
+static int av_go(float *v, float target, double dt, float tau) {
+    if (!g_motion) { if (*v == target) return 0; *v = target; return 1; }
+    return approach(v, target, dt, tau);
+}
+static int anim_step(HWND h, double dt) {
+    int moving = 0; double now = now_s();
+    for (int i = 1; i < HOT_COUNT; i++) {
+        float th = (g_hot == i && item_live(i)) ? 1.0f : 0.0f, td = (g_pressed == i && th > 0) ? 1.0f : 0.0f, tf = (g_kbd && g_focus == i) ? 1.0f : 0.0f; int ch = 0;
+        ch |= av_go(&av_hot[i], th, dt, th > av_hot[i] ? 0.050f : 0.105f);
+        ch |= av_go(&av_dn[i], td, dt, td > av_dn[i] ? 0.028f : 0.095f);
+        ch |= av_go(&av_foc[i], tf, dt, 0.055f);
+        if (ch) { touch_item(h, i); moving = 1; } }
+    for (int i = 0; i < 2; i++) if (av_go(&av_tog[i], set_on(i) ? 1.0f : 0.0f, dt, 0.055f)) { touch_set(h); moving = 1; }
+    for (int i = 0; i < NTHEMES; i++) if (av_go(&av_sel[i], g_theme == i ? 1.0f : 0.0f, dt, 0.06f)) { touch_set(h); moving = 1; }
+    {   float t = g_settings ? 1.0f : 0.0f;
+        if (av_set != t) { if (!g_motion) av_set = t; else { float sp = (float)dt / (t > av_set ? 0.26f : 0.17f); av_set = t > av_set ? fminf(t, av_set + sp) : fmaxf(t, av_set - sp); } moving = 1; } }
+    {   int dl = g_state == ST_DOWNLOADING || (g_state == ST_NEED && g_done > 0); float fr = dl && g_total > 0 ? clamp01((float)((double)g_done / (double)g_total)) : 0.0f;
+        if (!dl || !g_motion || fr < av_prog) av_prog = fr; else approach(&av_prog, fr, dt, 0.20f); }
+    if (av_go(&av_scroll, (float)g_scroll, dt, 0.075f)) { touch_rc(h, &L.notes); moving = 1; }
+    {   int want = (!g_settings && g_mouse_in && in_rect(&L.notes, g_mouse.x, g_mouse.y)) || now - g_scroll_t0 < 0.9;
+        if (av_go(&av_thumb, want ? 1.0f : 0.0f, dt, want ? 0.07f : 0.16f)) { touch_rc(h, &L.notes); moving = 1; }
+        if (now - g_scroll_t0 < 0.9) moving = 1; }
+    {   int val[2] = { g_lobbies, g_players };
+        for (int i = 0; i < 2; i++) { if (val[i] < 0) { av_num[i] = -1; continue; }
+            if (av_num[i] < 0) { av_num[i] = g_motion && !g_intro_on ? 0.0f : (float)val[i]; touch_rc(h, &L.server); moving = 1; }
+            int before = (int)(av_num[i] + 0.5f);
+            if (av_go(&av_num[i], (float)val[i], dt, 0.20f)) moving = 1;
+            if ((int)(av_num[i] + 0.5f) != before) touch_rc(h, &L.server); } }
+    for (int k = 0; k < NPARTS; k++) if (g_pf[k] > 0) { g_pf[k] = g_motion ? g_pf[k] - (float)dt / 0.22f : 0; if (g_pf[k] < 0) g_pf[k] = 0; moving = 1; }
+    if (now - g_theme_t0 < TR_LEN || now - g_state_t0 < 0.7 || now - g_pulse_t0 < 0.8) moving = 1;
+    return moving;
+}
+/* One frame of movement. Called once per screen refresh from the main loop (see wWinMain), so everything that moves runs
+ * at the monitor's own rate (60, 144, 240 ...) with even spacing, instead of at the uneven pace of a Windows timer.
+ * Short things (a button lighting up, the opening) get every refresh; long ones (a look's slow movement, the busy sign) are
+ * drawn sixty-odd times a second at most however fast the screen is - and less often on a PC where a frame takes long. */
+static double g_frame_last;
+static void frame(HWND h) {
+    double now = now_s(), dt = g_frame_last > 0 ? now - g_frame_last : 1.0 / 60; g_frame_last = now;
+    if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
+    g_spin = (float)fmod(now * 300.0, 360.0);
+    int moving = anim_step(h, dt); g_anim_busy = moving;
+    int amb = amb_on(h);
+    if (amb) g_amb_t += dt;
+    if (!moving && !g_intro_on && !g_outro_on) {
+        static double shown; double fps = spinning() ? 62.0 : amb ? (double)TH->skin->fps : 62.0;
+        if (!spinning() && amb) { if (g_cost > 0.024) fps = 8; else if (g_cost > 0.012) fps *= 0.5; }
+        if (now - shown < 1.0 / fps - 0.0015 && now >= shown) return;
+        shown = now; }
+    HDC dc = GetDC(h); draw_to(dc); ReleaseDC(h, dc); ValidateRect(h, NULL);
+    if (g_outro_on) {                                                   /* closing: the whole window fades with it, then it is gone */
+        double ot = outro_t(), a = 1.0 - (ot - 0.14) / 0.25; if (a > 1) a = 1; if (a < 0) a = 0;
+        SetLayeredWindowAttributes(h, 0, (BYTE)(a * 255.0), LWA_ALPHA);
+        if (ot >= OUTRO_END) DestroyWindow(h);
+    }
+}
 
 /* ---- the player's choices: one small text file */
 static void settings_file(wchar_t *p) { swprintf(p, MAX_PATH * 2, L"%ls\\launcher-settings.txt", g_base); }
 static void save_settings(void) {
     wchar_t p[MAX_PATH * 2]; char dir[MAX_PATH * 4] = "", old[MAX_PATH * 4] = ""; settings_file(p);
+    if (g_robot) return;                                                 /* (test build: a scripted session leaves no file behind) */
     WideCharToMultiByte(CP_UTF8, 0, g_game, -1, dir, sizeof dir, NULL, NULL);
     WideCharToMultiByte(CP_UTF8, 0, g_old_game, -1, old, sizeof old, NULL, NULL);
     FILE *f = _wfopen(p, L"wb"); if (!f) return;
@@ -2570,7 +2484,7 @@ static void load_settings(void) {
         else if (!strncmp(line, "oldasked=", 9)) g_old_asked = line[9] == '1';
         else if (!strncmp(line, "stayopen=", 9)) g_stay_open = line[9] == '1';
         else if (!strncmp(line, "animations=", 11)) g_anim_pref = line[11] != '0';
-        else if (!strncmp(line, "theme=", 6)) g_theme = theme_by_id(line + 6); }      /* build 34; a name it doesn't know (or no line) = Classic */
+        else if (!strncmp(line, "theme=", 6)) g_theme = theme_by_id(line + 6); }      /* build 35: a look of build 34 means the one that took its place; a name it doesn't know (or no line) = the standard look */
     /* (lines it doesn't know are skipped: "askupdates=" from builds 27 to 33 is one of them since build 34) */
     fclose(f);
     /* build 36: the 2023 game's folder stays known (for the "delete the old version?" question). A player who had chosen
@@ -2993,26 +2907,207 @@ static void choose_install_dir(HWND h) {
     g_reloc = 1; g_go = 1;                                               /* the worker looks at this folder's files now */
     touch(h);
 }
-static void set_hot(HWND h, int hot) {
-    if (hot == g_hot) return;
-    int was = g_hot; g_hot = hot; touch_item(h, was); touch_item(h, hot);
-    TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t);
-}
 static int g_paint_pending, g_tracking, g_full_refresh = 1, g_last_state = -1, g_modal;
+#ifdef PSO_SHOT
+/* ------------------------------------------------------------ test build only: the launcher with made-up states
+ * --demo opens the real window with nothing behind it: no server is asked and no file is downloaded, checked, started or
+ * deleted; its settings live in a folder of their own under %TEMP%. Play, Install, Update and Retry walk through the
+ * states they would lead to, F1 .. F9 jump to one (F11: Steam found or not, F12: other patch notes). The looks are
+ * reviewed with this, by hand or by the script of --tour. It is never part of the launcher players get. */
+static const wchar_t *DEMO_NOTES[2] = {
+    L"Old UE4 Body option\n- New option in Customization, Body Size: Old UE4 Body\n- It loads instantly in matches and shows on your menu character\n- GK Net Transparency now works for goalkeepers\n- Fixed the old UE4 training bug\n\nIf some customization options don't work it means they weren't a part of the old character model.",
+    L"Winter update\n- New option in Customization, Body Size: Old UE4 Body\n- It loads instantly in matches and shows on your menu character\n- GK Net Transparency now works for goalkeepers\n- Fixed the old UE4 training bug\n- Snow on every stadium until January, with a setting to turn it off\n- Four new goal effects in the shop\n- The ball no longer sticks to the post after a very hard shot\n- Lobby list: full lobbies are shown again, greyed out\n- Fixed a crash when leaving a match during the replay\n- Fixed names with special letters showing as boxes\n\nKnown issues\n- The crowd is silent in the first seconds of a match\n- Some customization options don't work with the old body: they weren't a part of the old character model\n\nThanks to everyone who reported bugs on Discord. Have fun!" };
+static int g_demo_notes, g_demo_then = -1; static double g_demo_t0;      /* which notes; the state that follows on its own, and when the one now began */
+static void demo_notes(int kind) {                                       /* 0 = short, 1 = long, 2 = none */
+    EnterCriticalSection(&g_cs); free(g_notes); g_notes = kind == 2 ? NULL : _wcsdup(DEMO_NOTES[kind == 1]); LeaveCriticalSection(&g_cs); g_demo_notes = kind; g_scroll = 0; av_scroll = 0;
+}
+static void demo_steam(int on) {
+    memset(&g_steam, 0, sizeof g_steam); g_steam.ok = on;
+    if (on) { wcscpy(g_steam.name, L"strawZ"); g_steam.minutes = 61234; g_steam.last_played = (long long)_time64(NULL) - 3600; }
+}
+static void demo_refresh(HWND h, int progress_only) {                   /* what WM_REFRESH and its timer do, at once */
+    if (g_state != g_last_state) { g_state_t0 = now_s(); kick(); } g_last_state = g_state;
+    if (progress_only && L.dlmask) { for (int k = 0; k < L.nparts; k++) if (L.dlmask >> k & 1) touch_rc(h, &L.part[k]); }
+    else content_changed(h);
+}
+static void demo_state(HWND h, int st, int installed) {
+    g_state = st; g_installed_once = installed; g_demo_t0 = now_s(); g_demo_then = -1;
+    g_online = st != ST_OFFLINE && st != ST_CONNECTING; g_lobbies = g_online ? 3 : -1; g_players = g_online ? 14 : -1; g_version = st == ST_CONNECTING ? 0 : 134;
+    g_total = 4831838208LL; g_done = 0; g_speed = 0;
+    EnterCriticalSection(&g_cs);
+    switch (st) {
+    case ST_CONNECTING: wcscpy(g_status, L"Connecting to the server..."); break;
+    case ST_CHECKING: wcscpy(g_status, L"Checking game files..."); break;
+    case ST_NEED: wcscpy(g_status, installed ? L"Update available \x2022 version 135 \x2022 3 file(s), 1.2 MB" : L"Ready to install \x2022 version 134 \x2022 212 file(s), 4.50 GB"); if (installed) g_total = 1258291LL; break;
+    case ST_DOWNLOADING: wcscpy(g_status, L"Downloading..."); g_speed = 23.5 * 1048576; break;
+    case ST_READY: wcscpy(g_status, L"Up to date \x2022 version 134"); break;
+    case ST_RUNNING: wcscpy(g_status, L"Pro Soccer Online is running. Have fun!"); break;
+    case ST_WAITING: wcscpy(g_status, L"The server is preparing the game files (the first start after an update can take a few minutes). Retrying automatically..."); break;
+    case ST_OFFLINE: wcscpy(g_status, L"Can't reach the server. Check your internet connection, then press Retry."); break;
+    default: wcscpy(g_status, L"This update isn't approved by " APPROVER_NAME L" yet, so it isn't downloaded (that keeps your PC safe). Trying again in a minute..."); break;
+    }
+    LeaveCriticalSection(&g_cs);
+    demo_refresh(h, 0);
+}
+static void demo_activate(HWND h, int it) {
+    if (it != HOT_PLAY) return;                                          /* (Uninstall, Open and Change do nothing here) */
+    g_pulse_t0 = now_s(); kick();
+    if (g_state == ST_READY) { demo_state(h, ST_RUNNING, 1); g_demo_then = ST_READY; }
+    else if (g_state == ST_NEED) { int inst = g_installed_once; LONGLONG tot = g_total; demo_state(h, ST_DOWNLOADING, inst); g_total = tot; g_demo_then = ST_CHECKING; }
+    else { demo_state(h, ST_CONNECTING, g_installed_once); g_demo_then = ST_CHECKING; }
+}
+static void demo_tick(HWND h) {                                          /* twenty times a second (or once a frame under the script) */
+    double age = now_s() - g_demo_t0;
+    if (g_state == ST_DOWNLOADING) { double p = age / 6.0; if (p > 1) p = 1; p = p * p * (3 - 2 * p) * 0.35 + p * 0.65;
+        LONGLONG d = (LONGLONG)((double)g_total * p); if (d != g_done) { g_done = d; demo_refresh(h, 1); }
+        if (age >= 6.0) { demo_state(h, ST_CHECKING, g_installed_once); g_demo_then = ST_READY; } }
+    else if (g_demo_then >= 0 && age >= (g_state == ST_RUNNING ? 2.6 : g_state == ST_CONNECTING ? 1.2 : 0.9)) { int nx = g_demo_then; demo_state(h, nx, nx == ST_READY ? 1 : g_installed_once); if (nx == ST_CHECKING) g_demo_then = ST_READY; }
+}
+static void demo_key(HWND h, int key) {
+    switch (key) {
+    case VK_F1: demo_state(h, ST_CONNECTING, 1); break;   case VK_F2: demo_state(h, ST_CHECKING, 1); break;
+    case VK_F3: demo_state(h, ST_NEED, 0); break;         case VK_F4: demo_state(h, ST_NEED, 1); break;
+    case VK_F5: demo_state(h, ST_DOWNLOADING, 0); g_demo_then = ST_CHECKING; break;
+    case VK_F6: demo_state(h, ST_READY, 1); break;        case VK_F7: demo_state(h, ST_RUNNING, 1); break;
+    case VK_F8: demo_state(h, ST_OFFLINE, 1); break;      case VK_F9: demo_state(h, ST_ERROR, 1); break;
+    case VK_F11: demo_steam(!g_steam.ok); demo_refresh(h, 0); break;
+    case VK_F12: demo_notes((g_demo_notes + 1) % 3); demo_refresh(h, 0); break;
+    }
+}
+#endif
+
+/* ------------------------------------------------------------ what the player does
+ * build 35: the mouse, the keyboard and the test build's script all come through the same few routines (on_...), and every
+ * thing that can be pointed at is set off by the same one (activate). Nothing here waits for a picture: a click acts at
+ * once and the window's travelling values follow it. */
 static void request_paint(HWND h) {
     if (!g_paint_pending) { g_paint_pending = 1; SetTimer(h, 1, g_state == ST_DOWNLOADING ? 100 : 33, NULL); }      /* download progress: ten times a second is plenty */
 }
+static void set_hot(HWND h, int hot) {
+    if (hot == g_hot) return;
+    int was = g_hot; g_hot = hot; kick();
+    if ((was >= HOT_THEME && was <= HOT_THEME_LAST) || (hot >= HOT_THEME && hot <= HOT_THEME_LAST)) touch_set(h);      /* (the card names the look the mouse is on) */
+}
+static void apply_chrome(HWND h) {                                       /* the thin line Windows 11 draws round the window: in the look's own colour */
+    DWORD bg = TH->bg; int r = (int)((bg >> 16) & 255), g = (int)((bg >> 8) & 255), b = (int)(bg & 255), dark = (r * 77 + g * 150 + b * 29) >> 8 < 128;
+    COLORREF c = dark ? RGB(imin(255, r + 26), imin(255, g + 26), imin(255, b + 28)) : RGB(r * 4 / 5, g * 4 / 5, b * 4 / 5); BOOL dk = dark;
+    if (!h) return;
+    DwmSetWindowAttribute(h, 34 /*DWMWA_BORDER_COLOR*/, &c, sizeof c); DwmSetWindowAttribute(h, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dk, sizeof dk);
+}
+static void open_settings(HWND h, int on) {
+    if (g_settings == !!on) return;
+    g_settings = !!on; g_pressed = HOT_NONE; g_set_dirty = 1; slow_facts();
+    g_focus = !g_kbd ? HOT_NONE : on ? HOT_TOG1 : HOT_GEAR;
+    g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE;
+    kick(); if (h) InvalidateRect(h, NULL, FALSE);
+}
+/* another look: at once. The picture that was on screen is kept for a moment and fades away over the new look. */
+static void set_theme(HWND h, int i) {
+    if (i < 0 || i >= NTHEMES || i == g_theme) return;
+    if (g_motion && h && g_lbb.px && g_lbb.w == L.W && g_lbb.h == L.H && !g_intro_on && !g_outro_on) {
+        HDC dc = GetDC(h); layer_fit(&g_ltr, dc, L.W, L.H); ReleaseDC(h, dc);
+        if (g_ltr.px) { memcpy(g_ltr.px, g_lbb.px, (size_t)L.W * L.H * 4); g_theme_t0 = now_s(); } }
+    g_theme = i; save_settings();
+    if (h) { calc_layout(h); apply_chrome(h); }
+    for (int k = 0; k < NPARTS; k++) g_pf[k] = 0;                        /* (nothing of the old look may fade over the new one part by part) */
+    g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE;      /* the boxes have moved: what is under the mouse now */
+    kick(); touch(h);
+}
+static void activate(HWND h, int it) {
+    if (it == HOT_SOUT) { open_settings(h, 0); return; }
+    if (!item_live(it)) return;
+#ifdef PSO_SHOT
+    if (g_demo && (it == HOT_PLAY || it == HOT_SUNIN || it == HOT_SFOLDER || it == HOT_CHANGE)) { demo_activate(h, it); return; }      /* the test build never touches the game */
+#endif
+    if (it == HOT_CLOSE) PostMessage(h, WM_CLOSE, 0, 0);
+    else if (it == HOT_MIN) ShowWindow(h, SW_MINIMIZE);
+    else if (it == HOT_GEAR) open_settings(h, 1);
+    else if (it == HOT_SCLOSE) open_settings(h, 0);
+    else if (it == HOT_TOG1) { g_stay_open = !g_stay_open; save_settings(); touch_set(h); kick(); }
+    else if (it == HOT_TOG2) { g_anim_pref = !g_anim_pref; g_motion = g_sys_motion && g_anim_pref; save_settings(); touch(h); kick(); }
+    else if (it >= HOT_THEME && it <= HOT_THEME_LAST) set_theme(h, it - HOT_THEME);
+    else if (it == HOT_SUNIN) uninstall_game(h);
+    else if (it == HOT_SFOLDER) { if (GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES) ShellExecuteW(h, L"open", g_game, NULL, NULL, SW_SHOWNORMAL); }
+    else if (it == HOT_CHANGE) { if (!g_updating) choose_install_dir(h); slow_facts(); }
+    else if (it == HOT_PLAY) { g_pulse_t0 = now_s(); kick(); if (g_state == ST_READY) play(); else g_go = 1; }
+}
+static void on_mouse_move(HWND h, int x, int y) {
+    g_mouse.x = x; g_mouse.y = y; g_mouse_in = 1;
+    if (!g_tracking && !g_robot) { TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); g_tracking = 1; }
+    set_hot(h, hit_item(x, y));
+}
+static void on_mouse_leave(HWND h) { g_mouse_in = 0; g_tracking = 0; set_hot(h, HOT_NONE); }
+static void skip_intro(HWND h) { g_intro_on = 0; g_fx_since = now_s(); kick(); InvalidateRect(h, NULL, FALSE); }
+static void on_down(HWND h, int x, int y) {
+    if (g_intro_on) { skip_intro(h); return; }                           /* a click skips the opening */
+    if (g_outro_on) return;
+    g_click_t0 = now_s(); g_click.x = x; g_click.y = y;
+    if (g_kbd) { g_kbd = 0; if (g_settings) touch_set(h); }
+    g_pressed = hit_item(x, y); if (g_pressed && !g_robot) SetCapture(h); kick();
+}
+static void on_up(HWND h, int x, int y) {
+    int it = hit_item(x, y), pr = g_pressed;
+    g_pressed = HOT_NONE; if (!g_robot) ReleaseCapture(); kick();
+    if (it == pr && it != HOT_NONE) activate(h, it);
+}
+static void scroll_by(HWND h, int d) {
+    g_scroll += d; if (g_scroll > g_scroll_max) g_scroll = g_scroll_max; if (g_scroll < 0) g_scroll = 0;
+    g_scroll_t0 = now_s(); kick(); touch_rc(h, &L.notes);
+}
+static void on_wheel(HWND h, int x, int y, int delta) { if (!g_settings && in_rect(&L.notes, x, y)) scroll_by(h, -delta * S(60) / WHEEL_DELTA); }
+/* the keyboard: Tab and Shift+Tab go from thing to thing (a ring shows where), Enter or Space presses it, the arrow keys
+   walk through the looks in the picker, Esc closes Settings. Without Tab, Enter and Space mean the main button as before. */
+static void focus_move(HWND h, int dir) {
+    static const int main_list[] = { HOT_PLAY, HOT_CHANGE, HOT_GEAR, HOT_MIN, HOT_CLOSE }, set_list[] = { HOT_TOG1, HOT_TOG2, HOT_THEME, HOT_SFOLDER, HOT_SUNIN, HOT_SCLOSE };
+    const int *list = g_settings ? set_list : main_list; int n = g_settings ? 6 : 5, at = -1, cur = g_focus;
+    if (cur >= HOT_THEME && cur <= HOT_THEME_LAST) cur = HOT_THEME;
+    if (g_kbd) for (int i = 0; i < n; i++) if (list[i] == cur) at = i;
+    for (int tries = 0; tries < n; tries++) {
+        at = at < 0 ? (dir > 0 ? 0 : n - 1) : (at + dir + n) % n;
+        int it = list[at] == HOT_THEME ? HOT_THEME + g_theme : list[at];
+        if (item_live(it)) { g_focus = it; break; } }
+    g_kbd = 1; kick(); if (g_settings) touch_set(h);
+}
+static void on_key(HWND h, int key, int shift) {
+    if (g_intro_on) { skip_intro(h); return; }                           /* a key skips the opening too */
+    if (g_outro_on) return;
+    if (key == VK_TAB) { focus_move(h, shift ? -1 : 1); return; }
+    if (g_settings) {
+        if (key == VK_ESCAPE) { open_settings(h, 0); return; }
+        if (g_kbd && g_focus >= HOT_THEME && g_focus <= HOT_THEME_LAST && (key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN)) {
+            int i = (g_focus - HOT_THEME + ((key == VK_RIGHT || key == VK_DOWN) ? 1 : NTHEMES - 1)) % NTHEMES;
+            g_focus = HOT_THEME + i; set_theme(h, i); touch_set(h); kick(); return; }
+        if ((key == VK_RETURN || key == VK_SPACE) && g_kbd && g_focus && item_live(g_focus)) { if (g_motion) av_dn[g_focus] = 1.0f; kick(); activate(h, g_focus); }
+        return;
+    }
+    if (key == VK_RETURN || key == VK_SPACE) { int it = g_kbd && g_focus ? g_focus : HOT_PLAY;
+        if (item_live(it)) { if (g_motion) av_dn[it] = 1.0f; kick(); activate(h, it); } return; }
+    if (key == VK_DOWN) scroll_by(h, S(60)); else if (key == VK_UP) scroll_by(h, -S(60));
+    else if (key == VK_NEXT) scroll_by(h, L.ntext.bottom - L.ntext.top - S(30)); else if (key == VK_PRIOR) scroll_by(h, -(L.ntext.bottom - L.ntext.top - S(30)));
+    else if (key == VK_HOME) scroll_by(h, -1000000); else if (key == VK_END) scroll_by(h, 1000000);
+}
+static void motion_reread(HWND h) {                                      /* Windows' own "show animations" switch may have been changed while the launcher is open */
+    BOOL an = TRUE; if (SystemParametersInfoW(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &an, 0)) g_sys_motion = an != 0;
+    int m = g_sys_motion && g_anim_pref; if (m != g_motion) { g_motion = m; kick(); touch(h); }
+}
 
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+#ifdef PSO_SHOT
+    if (g_live) switch (msg) {                                           /* the scripted review on the screen: the real mouse and keyboard are no part of it */
+    case WM_MOUSEMOVE: case WM_MOUSELEAVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_RBUTTONDOWN: case WM_RBUTTONUP:
+    case WM_MOUSEWHEEL: case WM_KEYDOWN: case WM_KEYUP: case WM_CHAR: return 0;
+    case WM_NCHITTEST: return HTCLIENT;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    }
+#endif
     switch (msg) {
     case WM_CREATE: {
-        calc_layout(h); dots_setup();
+        calc_layout(h); slow_facts();
         SetTimer(h, 4, 16, NULL);                                                     /* keeps things moving while the window is dragged */
         MARGINS mg = { 0, 0, 0, 1 }; DwmExtendFrameIntoClientArea(h, &mg);           /* keeps the window shadow */
         DWORD round = 2; DwmSetWindowAttribute(h, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &round, sizeof round);
-        BOOL dark = TRUE; DwmSetWindowAttribute(h, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof dark);
+        apply_chrome(h);
         SetTimer(h, 2, 1000, NULL);
-        SetTimer(h, 3, 30, NULL);                                                     /* update-arrow animation */
         {   /* crisp title-bar / taskbar / Alt-Tab icons from the embedded logo icon */
             HINSTANCE hi = GetModuleHandleW(NULL);
             HICON big = (HICON)LoadImageW(hi, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
@@ -3034,84 +3129,59 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if (bottom && left) return HTBOTTOMLEFT; if (bottom && right) return HTBOTTOMRIGHT;
         if (left) return HTLEFT; if (right) return HTRIGHT; if (top) return HTTOP; if (bottom) return HTBOTTOM;
         if (g_settings || g_outro_on) return HTCLIENT;
-        if (p.y < L.tb && hit_item(p.x, p.y) == HOT_NONE) return HTCAPTION;
-        if (!in_rect(&L.notes, p.x, p.y) && !in_rect(&L.server, p.x, p.y) && hit_item(p.x, p.y) == HOT_NONE) return HTCAPTION;               /* drag by the banner too */
+        if (!in_rect(&L.notes, p.x, p.y) && hit_item(p.x, p.y) == HOT_NONE) return HTCAPTION;      /* the window can be dragged by anything that isn't a button or the notes */
         return HTCLIENT;
     }
-    case WM_SIZE: calc_layout(h); dots_setup(); touch(h); return 0;
+    case WM_SIZE: calc_layout(h); touch(h); kick(); return 0;
     case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize.x = S(900); ((MINMAXINFO *)l)->ptMinTrackSize.y = S(560); return 0;
     case WM_DPICHANGED: {
         g_dpi = HIWORD(w); make_fonts();
         RECT *r = (RECT *)l;
         SetWindowPos(h, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
-        calc_layout(h); dots_setup(); touch(h);
+        calc_layout(h); touch(h);
         return 0;
     }
+    case WM_SETTINGCHANGE: motion_reread(h); break;
     case WM_ENTERSIZEMOVE: g_modal = 1; break;
     case WM_EXITSIZEMOVE: g_modal = 0; g_frame_last = 0; break;
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: paint(h); return 0;
-    case WM_MOUSEMOVE:
-        g_mouse.x = GET_X_LPARAM(l); g_mouse.y = GET_Y_LPARAM(l); g_mouse_in = 1;
-        if (!g_tracking) { TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); g_tracking = 1; }
-        set_hot(h, hit_item(GET_X_LPARAM(l), GET_Y_LPARAM(l))); return 0;
-    case WM_MOUSELEAVE: g_mouse_in = 0; g_tracking = 0; if (g_hot != HOT_NONE) { int was = g_hot; g_hot = HOT_NONE; touch_item(h, was); } return 0;
+    case WM_MOUSEMOVE: on_mouse_move(h, GET_X_LPARAM(l), GET_Y_LPARAM(l)); return 0;
+    case WM_MOUSELEAVE: on_mouse_leave(h); return 0;
     case WM_SETCURSOR:
-        if (LOWORD(l) == HTCLIENT && ((g_hot == HOT_PLAY && btn_enabled()) || g_hot == HOT_CHANGE || g_hot == HOT_GEAR || g_hot == HOT_SCLOSE || g_hot == HOT_TOG1 || g_hot == HOT_TOG2 ||
-                                      (g_hot >= HOT_THEME && g_hot <= HOT_THEME_LAST) || (g_hot == HOT_SUNIN && uninstall_possible()) ||
-                                      (g_hot == HOT_SFOLDER && GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES))) { SetCursor(LoadCursor(NULL, IDC_HAND)); return TRUE; }
+        if (LOWORD(l) == HTCLIENT && g_hot != HOT_NONE && g_hot != HOT_SOUT && g_hot != HOT_MIN && g_hot != HOT_CLOSE && item_live(g_hot)) { SetCursor(LoadCursor(NULL, IDC_HAND)); return TRUE; }
         break;
-    case WM_LBUTTONDOWN:
-        if (g_intro_on) { g_intro_on = 0; InvalidateRect(h, NULL, FALSE); return 0; }      /* a click skips the opening */
-        g_pressed = hit_item(GET_X_LPARAM(l), GET_Y_LPARAM(l)); if (g_pressed) { SetCapture(h); touch_item(h, g_pressed); } return 0;
-    case WM_LBUTTONUP: {
-        int it = hit_item(GET_X_LPARAM(l), GET_Y_LPARAM(l)), pr = g_pressed;
-        g_pressed = HOT_NONE; ReleaseCapture(); touch_item(h, pr);
-        if (it != pr) return 0;
-        if (it == HOT_CLOSE) PostMessage(h, WM_CLOSE, 0, 0);
-        else if (it == HOT_MIN) ShowWindow(h, SW_MINIMIZE);
-        else if (it == HOT_GEAR) { g_settings = 1; g_hot = HOT_NONE; touch(h); }
-        else if (it == HOT_SCLOSE || it == HOT_SOUT) { g_settings = 0; g_hot = HOT_NONE; touch(h); }
-        else if (it == HOT_TOG1) { g_stay_open = !g_stay_open; save_settings(); touch_rc(h, &L.set); }
-        else if (it == HOT_TOG2) { g_anim_pref = !g_anim_pref; g_motion = g_sys_motion && g_anim_pref; save_settings(); touch(h); }
-        else if (it >= HOT_THEME && it <= HOT_THEME_LAST) {                /* build 34: another look, at once (bg_ensure sees the new theme and colours the picture again) */
-            if (g_theme != it - HOT_THEME) { g_theme = it - HOT_THEME; save_settings(); calc_layout(h); touch(h); } }      /* (a skin has boxes of its own) */
-        else if (it == HOT_SUNIN) uninstall_game(h);                     /* build 34 (the button is off while that isn't possible) */
-        else if (it == HOT_SFOLDER) { if (GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES) ShellExecuteW(h, L"open", g_game, NULL, NULL, SW_SHOWNORMAL); }
-        else if (it == HOT_CHANGE && !g_updating) choose_install_dir(h);
-        else if (it == HOT_PLAY && btn_enabled()) { if (g_state == ST_READY) play(); else g_go = 1; }
-        return 0;
-    }
-    case WM_MOUSEWHEEL: {
-        POINT p = { GET_X_LPARAM(l), GET_Y_LPARAM(l) }; ScreenToClient(h, &p);
-        if (in_rect(&L.notes, p.x, p.y)) { g_scroll -= GET_WHEEL_DELTA_WPARAM(w) * S(60) / WHEEL_DELTA; touch_rc(h, &L.notes); }
-        return 0;
-    }
+    case WM_LBUTTONDOWN: on_down(h, GET_X_LPARAM(l), GET_Y_LPARAM(l)); return 0;
+    case WM_LBUTTONUP: on_up(h, GET_X_LPARAM(l), GET_Y_LPARAM(l)); return 0;
+    case WM_CAPTURECHANGED: if (g_pressed) { g_pressed = HOT_NONE; kick(); } return 0;
+    case WM_MOUSEWHEEL: { POINT p = { GET_X_LPARAM(l), GET_Y_LPARAM(l) }; ScreenToClient(h, &p); on_wheel(h, p.x, p.y, GET_WHEEL_DELTA_WPARAM(w)); return 0; }
     case WM_KEYDOWN:
-        if (g_intro_on) { g_intro_on = 0; InvalidateRect(h, NULL, FALSE); return 0; }      /* so does a key */
-        if (g_settings) { if (w == VK_ESCAPE) { g_settings = 0; touch(h); } return 0; }
-        if ((w == VK_RETURN || w == VK_SPACE) && btn_enabled()) { if (g_state == ST_READY) play(); else g_go = 1; }
-        return 0;
+#ifdef PSO_SHOT
+        if (g_demo && w >= VK_F1 && w <= VK_F12) { demo_key(h, (int)w); return 0; }
+#endif
+        on_key(h, (int)w, GetKeyState(VK_SHIFT) < 0); return 0;
+    case WM_ACTIVATE: kick(); break;
     case WM_TIMER:
         if (w == 1) { KillTimer(h, 1); g_paint_pending = 0;
-            if (g_state == ST_DOWNLOADING && !g_full_refresh) { touch_rc(h, &L.act); touch_rc(h, &L.server); }      /* download progress only changes these two */
-            else { g_full_refresh = 0; touch(h); } }
-        else if (w == 3) {
-            if (spinning() && (!anim_active(h) || g_modal)) { g_spin = (float)fmod(now_s() * 300.0, 360.0); RECT pr = L.play; InflateRect(&pr, S(12), S(12)); InvalidateRect(h, &pr, FALSE); }
-        }
+            if (g_state == ST_DOWNLOADING && !g_full_refresh && L.dlmask) { for (int k = 0; k < L.nparts; k++) if (L.dlmask >> k & 1) touch_rc(h, &L.part[k]); }      /* download progress only changes these parts */
+            else { g_full_refresh = 0; content_changed(h); } }
         else if (w == 5) DestroyWindow(h);
         else if (w == 4) {
             if (g_modal && anim_active(h)) frame(h);       /* the main loop isn't running while the window is dragged or resized */
         }
-        else if (w == 2) {      /* download speed, smoothed */
-            LONGLONG d = g_done - g_last_done; g_last_done = g_done;
-            if (g_state == ST_DOWNLOADING && d >= 0) g_speed = g_speed ? g_speed * 0.7 + d * 0.3 : (double)d;
-            else g_speed = 0;
+        else if (w == 2) {      /* once a second: download speed, smoothed; is the game folder there */
+            LONGLONG d = g_done - g_last_done; g_last_done = g_done; int had = g_have_dir; double fg = g_free_gb;
+            if (!g_demo) { if (g_state == ST_DOWNLOADING && d >= 0) g_speed = g_speed ? g_speed * 0.7 + d * 0.3 : (double)d; else g_speed = 0; }
+            slow_facts(); if (had != g_have_dir || (loc_shown() && (int)fg != (int)g_free_gb)) touch(h);
         }
+#ifdef PSO_SHOT
+        else if (w == 6) demo_tick(h);
+#endif
         return 0;
     case WM_REFRESH:
-        if (w == 1) g_scroll = 0;
+        if (w == 1) { g_scroll = 0; av_scroll = 0; }
         if (!(w == 2 || (w == 3 && g_state == ST_DOWNLOADING && g_last_state == ST_DOWNLOADING))) g_full_refresh = 1;      /* anything but download progress and its status line */
+        if (g_state != g_last_state) { g_state_t0 = now_s(); kick(); }
         g_last_state = g_state;
         request_paint(h);
         return 0;
@@ -3305,6 +3375,287 @@ static DWORD WINAPI side_worker(LPVOID u) {
     return 0;
 }
 
+#ifdef PSO_SHOT
+#include <io.h>
+#include <fcntl.h>
+/* ------------------------------------------------------------ test build only: pictures, a script, a stopwatch
+ * --shot <file.png> key=value ...   one picture of the window in a made-up state, without opening a window
+ * --tour <folder> key=value ...     the real window (not shown), a script that moves the mouse and presses keys through
+ *                                   every state, on a clock of its own (60 frames a second however long a frame takes);
+ *                                   the frame at the end of each named step is saved, and with raw=1 every frame is written
+ *                                   to standard output (for a video)
+ * --bench <file.txt> key=value ...  how long the pieces of a frame take in every look
+ * --demo                            the real window with made-up states, to try by hand (see above) */
+static void png_save(const wchar_t *path, uint32_t *px, int w, int h) {
+    static const CLSID png = { 0x557CF406, 0x1A04, 0x11D3, { 0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E } }; void *bmp = NULL;
+    if (GdipCreateBitmapFromScan0(w, h, w * 4, 0x00022009, (BYTE *)px, &bmp) == 0 && bmp) { GdipSaveImageToFile(bmp, path, &png, NULL); GdipDisposeImage(bmp); }
+}
+static const wchar_t *arg_s(int argc, wchar_t **argv, const wchar_t *key, const wchar_t *def) {      /* the value of "key=value" */
+    size_t n = wcslen(key);
+    for (int i = 2; i < argc; i++) if (!wcsncmp(argv[i], key, n) && argv[i][n] == L'=') return argv[i] + n + 1;
+    return def;
+}
+static int arg_i(int argc, wchar_t **argv, const wchar_t *key, int def) { const wchar_t *v = arg_s(argc, argv, key, NULL); return v ? _wtoi(v) : def; }
+static double arg_f(int argc, wchar_t **argv, const wchar_t *key, double def) { const wchar_t *v = arg_s(argc, argv, key, NULL); return v ? _wtof(v) : def; }
+static int item_by_name(const wchar_t *s) {
+    static const struct { const wchar_t *n; int id; } t[] = { { L"play", HOT_PLAY }, { L"min", HOT_MIN }, { L"close", HOT_CLOSE }, { L"gear", HOT_GEAR }, { L"change", HOT_CHANGE },
+        { L"sclose", HOT_SCLOSE }, { L"tog1", HOT_TOG1 }, { L"tog2", HOT_TOG2 }, { L"folder", HOT_SFOLDER }, { L"unin", HOT_SUNIN } };
+    if (!s) return HOT_NONE;
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) if (!wcscmp(s, t[i].n)) return t[i].id;
+    if (!wcsncmp(s, L"theme", 5) && s[5] >= L'0' && s[5] < L'0' + NTHEMES) return HOT_THEME + (s[5] - L'0');
+    return HOT_NONE;
+}
+static int theme_arg(int argc, wchar_t **argv) {
+    const wchar_t *v = arg_s(argc, argv, L"theme", L"0"); char id[32];
+    if (v[0] >= L'0' && v[0] <= L'9') { int i = _wtoi(v); return i >= 0 && i < NTHEMES ? i : 0; }
+    WideCharToMultiByte(CP_UTF8, 0, v, -1, id, sizeof id, NULL, NULL); return theme_by_id(id);
+}
+/* a made-up world in a named state: connecting checking install update downloading paused ready running waiting offline error */
+static void fake_world(int argc, wchar_t **argv) {
+    const wchar_t *sn = arg_s(argc, argv, L"state", L"ready"), *nn = arg_s(argc, argv, L"notes", L"short"); int st = ST_READY, inst = 1, paused = 0;
+    if (!wcscmp(sn, L"connecting")) st = ST_CONNECTING; else if (!wcscmp(sn, L"checking")) st = ST_CHECKING; else if (!wcscmp(sn, L"install")) { st = ST_NEED; inst = 0; }
+    else if (!wcscmp(sn, L"update")) st = ST_NEED; else if (!wcscmp(sn, L"downloading")) { st = ST_DOWNLOADING; inst = arg_i(argc, argv, L"inst", 0); } else if (!wcscmp(sn, L"paused")) { st = ST_NEED; inst = 0; paused = 1; }
+    else if (!wcscmp(sn, L"running")) st = ST_RUNNING; else if (!wcscmp(sn, L"waiting")) st = ST_WAITING; else if (!wcscmp(sn, L"offline")) st = ST_OFFLINE; else if (!wcscmp(sn, L"error")) st = ST_ERROR;
+    g_demo = 1; wcscpy(g_game, L"C:\\Users\\Player\\AppData\\Local\\UE4PSO\\Game");
+    demo_steam(arg_i(argc, argv, L"steam", 1) && st != ST_CONNECTING); demo_notes(!wcscmp(nn, L"long") ? 1 : !wcscmp(nn, L"none") ? 2 : 0);
+    demo_state(NULL, st, inst);
+    if (st == ST_DOWNLOADING || paused) { g_done = (LONGLONG)((double)g_total * arg_f(argc, argv, L"prog", 0.4)); if (paused) { g_speed = 0; wcscpy(g_status, L"Download interrupted. Press Retry to continue where it stopped."); } }
+    { const wchar_t *b = arg_s(argc, argv, L"banner", NULL), *a = arg_s(argc, argv, L"avatar", NULL); if (b) g_banner = load_image_file(b); if (a) g_avatar = load_image_file(a); }
+    g_have_dir = arg_i(argc, argv, L"dir", inst); g_free_gb = 118.0;
+}
+static void anim_snap(void) { int m = g_motion; g_motion = 0; anim_step(NULL, 1.0 / 60); g_motion = m; }      /* every travelling value: where it should be */
+static int shot_main(int argc, wchar_t **argv) {
+    int dpi = arg_i(argc, argv, L"dpi", 96); double t = arg_f(argc, argv, L"t", 9), out = arg_f(argc, argv, L"out", -1); Layer pic = { 0 };
+    if (dpi != g_dpi) { g_dpi = dpi; make_fonts(); }
+    g_fake_now = arg_f(argc, argv, L"now", 100.0); g_theme = theme_arg(argc, argv);
+    fake_world(argc, argv);
+    g_motion = arg_i(argc, argv, L"motion", 1); g_shot_t = t; g_intro_on = t < INTRO_END; g_amb_t = arg_f(argc, argv, L"amb", 2.0);
+    g_settings = arg_i(argc, argv, L"set", 0); g_hot = item_by_name(arg_s(argc, argv, L"hot", NULL)); if (arg_i(argc, argv, L"down", 0)) g_pressed = g_hot;
+    g_focus = item_by_name(arg_s(argc, argv, L"focus", NULL)); g_kbd = g_focus != HOT_NONE;
+    if (out >= 0) { g_outro_on = 1; g_shot_out = out; g_intro_on = 0; }
+    g_pulse_t0 = g_fake_now - arg_f(argc, argv, L"pulse", 100.0); g_state_t0 = g_fake_now - arg_f(argc, argv, L"since", 100.0);
+    layout_wh(arg_i(argc, argv, L"w", S(1040)), arg_i(argc, argv, L"h", S(640)));
+    g_mouse.x = arg_i(argc, argv, L"mx", -10000); g_mouse.y = arg_i(argc, argv, L"my", -10000); g_mouse_in = g_mouse.x > -10000;
+    layer_fit(&pic, NULL, L.W, L.H);
+    compose(pic.dc, pic.px);                                             /* (once, so the notes are measured before they are scrolled) */
+    g_scroll = arg_i(argc, argv, L"scroll", 0); if (g_scroll > g_scroll_max) g_scroll = g_scroll_max;
+    g_scroll_t0 = g_scroll ? g_fake_now : -100;
+    anim_snap(); g_ui_dirty = g_dirty_all = 1; g_set_dirty = 1;
+    compose(pic.dc, pic.px); GdiFlush();
+    {   const wchar_t *inc = arg_s(argc, argv, L"inc", NULL);            /* inc=<item>: then the mouse goes onto that item, and only what that changes is drawn again (to compare with hot=<item>) */
+        if (inc) { int it = item_by_name(inc), was = g_hot; g_hot = it; anim_snap(); touch_item(NULL, was); touch_item(NULL, it); compose(pic.dc, pic.px); GdiFlush(); } }
+    png_save(argv[2], pic.px, L.W, L.H);
+    return 0;
+}
+/* ---- the script */
+enum { TO_WAIT, TO_MOVE, TO_DOWN, TO_UP, TO_KEY, TO_WHEEL, TO_STATE, TO_NOTES, TO_STEAM, TO_SIZE, TO_CLOSE, TO_END };
+enum { AT_HERO = 900, AT_NOTES, AT_OUT, AT_HERO_A, AT_HERO_B, AT_HERO_C, AT_HERO_D };                                /* places for the mouse that are not things */
+typedef struct { int op; float dur; int a, b; const char *label; } TourStep;
+#define CLICK(d) { TO_DOWN, 0.10f, 0, 0, NULL }, { TO_UP, d, 0, 0, NULL }
+static const TourStep TOUR[] = {
+    { TO_WAIT, 0.50f, 0, 0, "opening-1" }, { TO_WAIT, 0.50f, 0, 0, "opening-2" }, { TO_WAIT, 0.35f, 0, 0, "opening-3" }, { TO_WAIT, 0.30f, 0, 0, "opening-4" }, { TO_WAIT, 1.00f, 0, 0, "ready" },
+    { TO_MOVE, 0.45f, HOT_PLAY, 0, NULL }, { TO_WAIT, 0.35f, 0, 0, "play-hover" }, { TO_DOWN, 0.16f, 0, 0, "play-pressed" }, { TO_UP, 0.70f, 0, 0, "running" },
+    { TO_MOVE, 0.45f, AT_HERO, 0, NULL }, { TO_WAIT, 2.20f, 0, 0, NULL },
+    { TO_MOVE, 0.45f, HOT_GEAR, 0, NULL }, { TO_WAIT, 0.25f, 0, 0, "gear-hover" }, { TO_DOWN, 0.10f, 0, 0, NULL }, { TO_UP, 0.10f, 0, 0, "settings-arriving" }, { TO_WAIT, 0.60f, 0, 0, "settings" },
+    { TO_MOVE, 0.35f, HOT_TOG1, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, "switch-hover" }, CLICK(0.45f), { TO_WAIT, 0.05f, 0, 0, "switch-on" }, CLICK(0.40f),
+    { TO_MOVE, 0.30f, HOT_THEME + 0, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, NULL }, { TO_MOVE, 0.16f, HOT_THEME + 1, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, "look-hover" }, { TO_MOVE, 0.16f, HOT_THEME + 2, 0, NULL }, { TO_WAIT, 0.15f, 0, 0, NULL },
+    { TO_MOVE, 0.16f, HOT_THEME + 3, 0, NULL }, { TO_WAIT, 0.15f, 0, 0, NULL }, { TO_MOVE, 0.16f, HOT_THEME + 4, 0, NULL }, { TO_WAIT, 0.15f, 0, 0, NULL }, { TO_MOVE, 0.16f, HOT_THEME + 5, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, NULL },
+    { TO_MOVE, 0.30f, HOT_SFOLDER, 0, NULL }, { TO_WAIT, 0.25f, 0, 0, "open-hover" }, { TO_MOVE, 0.25f, HOT_SUNIN, 0, NULL }, { TO_WAIT, 0.30f, 0, 0, "uninstall-hover" },
+    { TO_MOVE, 0.35f, HOT_SCLOSE, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, "close-hover" }, { TO_DOWN, 0.10f, 0, 0, NULL }, { TO_UP, 0.08f, 0, 0, "settings-leaving" }, { TO_WAIT, 0.45f, 0, 0, NULL },
+    { TO_MOVE, 0.40f, AT_HERO, 0, NULL },
+    { TO_STATE, 1.00f, ST_CONNECTING, 1, "connecting" }, { TO_STATE, 0.90f, ST_CHECKING, 1, "checking" }, { TO_STATE, 0.90f, ST_NEED, 0, "install" },
+    { TO_MOVE, 0.40f, HOT_CHANGE, 0, NULL }, { TO_WAIT, 0.30f, 0, 0, "change-hover" }, { TO_MOVE, 0.40f, HOT_PLAY, 0, NULL }, { TO_WAIT, 0.25f, 0, 0, "install-hover" }, CLICK(0.30f),
+    { TO_MOVE, 0.40f, AT_HERO, 0, NULL }, { TO_WAIT, 1.60f, 0, 0, "downloading" }, { TO_WAIT, 3.60f, 0, 0, "download-end" }, { TO_WAIT, 1.50f, 0, 0, NULL },
+    { TO_STATE, 0.90f, ST_NEED, 1, "update" }, { TO_STATE, 0.90f, ST_WAITING, 1, "waiting" }, { TO_STATE, 0.90f, ST_OFFLINE, 1, "offline" },
+    { TO_MOVE, 0.40f, HOT_PLAY, 0, NULL }, { TO_WAIT, 0.30f, 0, 0, "retry-hover" }, { TO_MOVE, 0.35f, AT_HERO, 0, NULL }, { TO_STATE, 0.90f, ST_ERROR, 1, "error" }, { TO_STATE, 0.60f, ST_READY, 1, NULL },
+    { TO_MOVE, 0.40f, AT_NOTES, 0, NULL }, { TO_NOTES, 0.70f, 1, 0, "notes-long" }, { TO_WHEEL, 0.22f, -120, 0, NULL }, { TO_WHEEL, 0.22f, -120, 0, NULL }, { TO_WHEEL, 0.50f, -120, 0, "notes-scrolled" },
+    { TO_WHEEL, 0.20f, -120, 0, NULL }, { TO_WHEEL, 0.20f, -120, 0, NULL }, { TO_WHEEL, 0.20f, -120, 0, NULL }, { TO_WHEEL, 0.60f, -120, 0, "notes-end" }, { TO_WHEEL, 0.60f, 1200, 0, NULL },
+    { TO_NOTES, 0.80f, 2, 0, "notes-none" }, { TO_NOTES, 0.30f, 0, 0, NULL }, { TO_STEAM, 0.80f, 0, 0, "steam-none" }, { TO_STEAM, 0.40f, 1, 0, NULL }, { TO_MOVE, 0.30f, AT_OUT, 0, NULL },
+    { TO_KEY, 0.40f, VK_TAB, 0, "key-play" }, { TO_KEY, 0.25f, VK_TAB, 0, NULL }, { TO_KEY, 0.35f, VK_TAB, 0, "key-min" }, { TO_KEY, 0.35f, VK_TAB, 0, "key-close" }, { TO_KEY, 0.25f, VK_TAB, 1, NULL }, { TO_KEY, 0.35f, VK_TAB, 1, "key-gear" },
+    { TO_KEY, 0.70f, VK_RETURN, 0, "key-settings" }, { TO_KEY, 0.30f, VK_TAB, 0, "key-switch" }, { TO_KEY, 0.20f, VK_SPACE, 0, NULL }, { TO_KEY, 0.40f, VK_SPACE, 0, NULL }, { TO_KEY, 0.40f, VK_TAB, 0, "key-look" },
+    { TO_KEY, 0.17f, VK_RIGHT, 0, "look-fading" }, { TO_WAIT, 0.60f, 0, 0, "look-next" }, { TO_KEY, 0.80f, VK_LEFT, 0, NULL }, { TO_KEY, 0.30f, VK_TAB, 0, "key-open" }, { TO_KEY, 0.30f, VK_TAB, 0, "key-uninstall" },
+    { TO_KEY, 0.55f, VK_ESCAPE, 0, NULL },
+    { TO_SIZE, 1.30f, 1, 0, "resized" }, { TO_SIZE, 1.20f, 0, 0, "resized-back" },      /* (on the screen only: the window is dragged larger and back) */
+    { TO_CLOSE, 0.12f, 0, 0, "closing-1" }, { TO_WAIT, 0.10f, 0, 0, "closing-2" }, { TO_WAIT, 1.00f, 0, 0, NULL }, { TO_END, 0, 0, 0, NULL } };
+#define PICK(i, name) { TO_MOVE, 0.34f, HOT_THEME + (i), 0, NULL }, { TO_WAIT, 0.22f, 0, 0, NULL }, { TO_DOWN, 0.09f, 0, 0, NULL }, { TO_UP, 0.16f, 0, 0, "fading-to-" name }, { TO_WAIT, 0.95f, 0, 0, "look-" name }
+static const TourStep TOUR_LOOKS[] = {                                   /* script=looks: Settings, then every look in turn and back to the first */
+    { TO_WAIT, 2.30f, 0, 0, "start" }, { TO_MOVE, 0.45f, HOT_GEAR, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, NULL }, CLICK(0.75f),
+    PICK(1, "1"), PICK(2, "2"), PICK(3, "3"), PICK(4, "4"), PICK(5, "5"), PICK(0, "0"),
+    { TO_MOVE, 0.40f, HOT_SCLOSE, 0, NULL }, { TO_WAIT, 0.20f, 0, 0, NULL }, CLICK(0.70f), { TO_MOVE, 0.40f, AT_HERO, 0, NULL }, { TO_WAIT, 0.80f, 0, 0, "end" },
+    { TO_CLOSE, 0.12f, 0, 0, NULL }, { TO_WAIT, 1.00f, 0, 0, NULL }, { TO_END, 0, 0, 0, NULL } };
+static const TourStep TOUR_IDLE[] = {                                    /* script=idle: the ready window left alone, the mouse wandering over the picture, one click on Play */
+    { TO_WAIT, 5.50f, 0, 0, "idle-1" }, { TO_MOVE, 1.10f, AT_HERO_A, 0, NULL }, { TO_MOVE, 1.60f, AT_HERO_B, 0, "hero-mouse-1" }, { TO_MOVE, 1.40f, AT_HERO_C, 0, NULL }, { TO_MOVE, 1.50f, AT_HERO_D, 0, "hero-mouse-2" },
+    { TO_WAIT, 1.20f, 0, 0, NULL }, { TO_MOVE, 0.90f, AT_NOTES, 0, "panel-mouse" }, { TO_MOVE, 0.70f, HOT_PLAY, 0, NULL }, { TO_WAIT, 1.60f, 0, 0, "play-hover" }, { TO_DOWN, 0.12f, 0, 0, NULL }, { TO_UP, 0.25f, 0, 0, "click-1" },
+    { TO_WAIT, 0.25f, 0, 0, "click-2" }, { TO_WAIT, 1.20f, 0, 0, "running" }, { TO_STATE, 0.30f, ST_READY, 1, NULL }, { TO_MOVE, 0.80f, AT_HERO, 0, NULL }, { TO_WAIT, 2.00f, 0, 0, "idle-2" }, { TO_END, 0, 0, 0, NULL } };
+static POINT tour_place(int a) {
+    RECT r = { 0, 0, 0, 0 }; POINT p;
+    switch (a) {
+    case HOT_PLAY: r = L.play; break; case HOT_MIN: r = L.bmin; break; case HOT_CLOSE: r = L.bclose; break; case HOT_GEAR: r = L.gear; break; case HOT_CHANGE: r = L.change; break;
+    case HOT_SCLOSE: r = L.sclose; break; case HOT_TOG1: r = L.tog[0]; break; case HOT_TOG2: r = L.tog[1]; break; case HOT_SFOLDER: r = L.sfolder; break; case HOT_SUNIN: r = L.sunin; break;
+    case AT_HERO: r = L.hero; break; case AT_HERO_A: SetRect(&r, L.hero.left + (L.hero.right - L.hero.left) * 55 / 100, L.hero.top + S(30), L.hero.left + (L.hero.right - L.hero.left) * 55 / 100, L.hero.top + S(30)); break;
+    case AT_HERO_B: SetRect(&r, L.hero.right - S(60), L.hero.bottom - S(40), L.hero.right - S(60), L.hero.bottom - S(40)); break; case AT_HERO_C: SetRect(&r, L.hero.right - S(330), L.hero.bottom - S(60), L.hero.right - S(330), L.hero.bottom - S(60)); break;
+    case AT_HERO_D: SetRect(&r, L.hero.right - S(120), L.hero.top + S(36), L.hero.right - S(120), L.hero.top + S(36)); break; case AT_NOTES: r = L.notes; break; case AT_OUT: SetRect(&r, L.W - S(40), L.H - S(16), L.W - S(30), L.H - S(8)); break;
+    default: if (a >= HOT_THEME && a <= HOT_THEME_LAST) r = L.sw[a - HOT_THEME]; }
+    p.x = (r.left + r.right) / 2; p.y = (r.top + r.bottom) / 2; return p;
+}
+static void tour_pointer(HDC m, POINT p, float press) {                 /* the mouse pointer, drawn into the saved pictures only */
+    void *G = graphics_on(m); float x = (float)p.x, y = (float)p.y, k = DP * 1.15f;
+    GpPointF a[7] = { { x, y }, { x, y + 17 * k }, { x + 4.2f * k, y + 13.2f * k }, { x + 7.2f * k, y + 19.6f * k }, { x + 9.8f * k, y + 18.4f * k }, { x + 6.8f * k, y + 12.2f * k }, { x + 12.2f * k, y + 12.2f * k } };
+    void *p1, *pen; GdipCreatePath(0, &p1); GdipAddPathPolygon(p1, a, 7);
+    if (press > 0.01f) g_ring(G, x, y, (6.0f + 14.0f * (1 - press)) * k, AC(0.75f * press, 0xFFFFFF), 1.6f * k);
+    g_fill(G, p1, 0xFFFFFFFF); GdipCreatePen1(0xFF101014, 1.3f * k, 2, &pen); GdipSetPenLineJoin(pen, 2); GdipDrawPath(G, pen, p1); GdipDeletePen(pen); GdipDeletePath(p1);
+    gflush(G); GdipDeleteGraphics(G);
+}
+static int cmp_float(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return x < y ? -1 : x > y; }
+static float at_share(const float *sorted, int n, float share) { return n > 0 ? sorted[(int)(share * (float)(n - 1) + 0.5f)] : 0.0f; }
+static void screen_grab(Layer *pic, HWND h) {                           /* what the screen itself shows where the window is */
+    RECT r; HDC sd; GetWindowRect(h, &r); GdiFlush(); DwmFlush();
+    sd = GetDC(NULL); BitBlt(pic->dc, 0, 0, pic->w, pic->h, sd, r.left, r.top, SRCCOPY | CAPTUREBLT); ReleaseDC(NULL, sd); GdiFlush();
+    for (size_t i = 0, n = (size_t)pic->w * pic->h; i < n; i++) pic->px[i] |= 0xFF000000u;
+}
+/* --tour <folder>: a script plays the launcher (script=looks: the one that goes through every look).
+ *   As it is: on a window nobody sees, by a clock of its own (sixty frames a second however long a frame takes), so the
+ *     pictures are the same every time. The labelled moments are kept as PNGs; raw=1 writes every frame to stdout (a video).
+ *   live=1: in the real window on the screen (it never takes the keyboard, and the real mouse and keys do nothing in it), by
+ *     the real clock and at the launcher's own pace: one turn per screen refresh. Kept: what the screen itself shows at the
+ *     labelled moments, and how evenly the frames came (index.txt). The first script also drags the window larger and back. */
+typedef struct { wchar_t path[MAX_PATH * 2]; uint32_t *px; int w, h; } TourPic;
+static int tour_main(HINSTANCE hi, int argc, wchar_t **argv) {
+    enum { LV_MAX = 60000, PIC_MAX = 160 };
+    static float lv_per[LV_MAX], lv_gap[LV_MAX], lv_cost[LV_MAX], lv_all[LV_MAX], lv_rs[LV_MAX]; static TourPic pics[PIC_MAX];
+    int live = arg_i(argc, argv, L"live", 0), dpi = arg_i(argc, argv, L"dpi", live ? g_dpi : 96), raw = live ? 0 : arg_i(argc, argv, L"raw", 0), si = 0, nframe = 0, nkey = 0, began = 0, npic = 0;
+    int lv_nper = 0, lv_ngap = 0, lv_ncost = 0, lv_nall = 0, lv_nrs = 0, lv_drawn = 0, lv_prev_drew = 0, lv_sizing = 0, w0, h0;
+    double step0 = 0, press_t = -10, t_begin = 0, lv_flush = -1, lv_prev_end = -1, lv_in0 = -1, lv_in_max = 0, lv_brake = 0;
+    POINT from = { 0, 0 }, to = { 0, 0 }; SIZE sz_from = { 0, 0 }, sz_to = { 0, 0 };
+    const TourStep *script = !wcscmp(arg_s(argc, argv, L"script", L""), L"looks") ? TOUR_LOOKS : !wcscmp(arg_s(argc, argv, L"script", L""), L"idle") ? TOUR_IDLE : TOUR;
+    wchar_t path[MAX_PATH * 2]; FILE *idx; Layer pic = { 0 }; WNDCLASSW wc = { 0 };
+    if (live) { QUERY_USER_NOTIFICATION_STATE qs = 0;                    /* never over somebody's full-screen game or presentation */
+        if (SUCCEEDED(SHQueryUserNotificationState(&qs)) && (qs == QUNS_BUSY || qs == QUNS_RUNNING_D3D_FULL_SCREEN || qs == QUNS_PRESENTATION_MODE)) return 3; }
+    if (dpi != g_dpi) { g_dpi = dpi; make_fonts(); }
+    CreateDirectoryW(argv[2], NULL); swprintf(path, MAX_PATH * 2, L"%ls\\index.txt", argv[2]); idx = _wfopen(path, L"w");
+    if (raw) _setmode(_fileno(stdout), _O_BINARY);
+    g_robot = 1; g_live = live; g_fake_now = live ? -1 : 0; g_theme = theme_arg(argc, argv); fake_world(argc, argv); g_motion = arg_i(argc, argv, L"motion", 1);
+    wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.lpszClassName = L"UE4PSOLauncherTour"; wc.hCursor = LoadCursor(NULL, IDC_ARROW); RegisterClassW(&wc);
+    w0 = arg_i(argc, argv, L"w", S(1040)); h0 = arg_i(argc, argv, L"h", S(640));
+    if (live) { RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        if (w0 > wa.right - wa.left) w0 = wa.right - wa.left; if (h0 > wa.bottom - wa.top) h0 = wa.bottom - wa.top;
+        g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, wc.lpszClassName, L"PSO UE4 Launcher (preview, scripted review)",
+                                WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,      /* the launcher's own window styles: the same frame, shadow and corners */
+                                arg_i(argc, argv, L"x", wa.left + (wa.right - wa.left - w0) / 2), arg_i(argc, argv, L"y", wa.top + (wa.bottom - wa.top - h0) / 2), w0, h0, NULL, NULL, hi, NULL); }
+    else g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"tour", WS_POPUP, 0, 0, w0, h0, NULL, NULL, hi, NULL);
+    if (!g_wnd) return 1;
+    calc_layout(g_wnd); g_mouse.x = L.W * 3 / 5; g_mouse.y = L.H + S(30); g_mouse_in = 0;
+    t_begin = now_s(); g_intro0 = t_begin; g_intro_on = g_motion; g_frame_last = 0;
+    if (live) { ShowWindow(g_wnd, SW_SHOWNOACTIVATE); UpdateWindow(g_wnd); }
+    for (;;) {
+        MSG msg; double now;
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) goto done; TranslateMessage(&msg); DispatchMessageW(&msg); }
+        if (!IsWindow(g_wnd)) break;
+        if (live) { double a = now_s(), b; DwmFlush(); b = now_s(); if (b - a < 0.0015) { Sleep(2); b = now_s(); }      /* the launcher's own pace */
+            if (lv_flush >= 0 && lv_nper < LV_MAX) lv_per[lv_nper++] = (float)(b - lv_flush); lv_flush = b; }
+        for (;;) {                                                       /* the steps that are due */
+            const TourStep *s = &script[si]; int skip = s->op == TO_SIZE && !live; float dur = skip ? 0.0f : s->dur;
+            if (s->op == TO_END) { DestroyWindow(g_wnd); goto done; }
+            now = now_s();
+            if (!began) { began = 1; step0 = now;
+                if (live && (s->op == TO_DOWN || s->op == TO_UP || s->op == TO_KEY || s->op == TO_WHEEL)) lv_in0 = now;
+                switch (s->op) {
+                case TO_MOVE: from = g_mouse; if (!g_mouse_in) { from.x = L.W * 3 / 5; from.y = L.H - 2; } to = tour_place(s->a); break;
+                case TO_DOWN: on_down(g_wnd, g_mouse.x, g_mouse.y); press_t = now; break;
+                case TO_UP: on_up(g_wnd, g_mouse.x, g_mouse.y); break;
+                case TO_KEY: on_key(g_wnd, s->a, s->b); break;
+                case TO_WHEEL: on_wheel(g_wnd, g_mouse.x, g_mouse.y, s->a); break;
+                case TO_STATE: demo_state(g_wnd, s->a, s->b); break;
+                case TO_NOTES: demo_notes(s->a); demo_refresh(g_wnd, 0); break;
+                case TO_STEAM: demo_steam(s->a); demo_refresh(g_wnd, 0); break;
+                case TO_CLOSE: if (live) SendMessageW(g_wnd, WM_CLOSE, 0, 0); else { g_outro_on = 1; g_intro_on = 0; g_outro0 = now; } break;      /* (on the screen: the launcher's own way of closing) */
+                case TO_SIZE: if (live) { RECT r, wa; GetWindowRect(g_wnd, &r); SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+                        sz_from.cx = r.right - r.left; sz_from.cy = r.bottom - r.top; sz_to.cx = w0; sz_to.cy = h0;
+                        if (s->a) { int grow = r.left + w0 + S(240) <= wa.right && r.top + h0 + S(150) <= wa.bottom;      /* larger where the screen has the room, else smaller */
+                            sz_to.cx = grow ? w0 + S(240) : imax(S(900), w0 - S(240)); sz_to.cy = grow ? h0 + S(150) : imax(S(560), h0 - S(150)); }
+                        lv_sizing = 1; } break;
+                } }
+            if (!IsWindow(g_wnd)) goto done;
+            if (s->op == TO_MOVE) { float p = dur > 0 ? (float)((now - step0) / dur) : 1.0f; p = ease_io(p);
+                on_mouse_move(g_wnd, from.x + (int)((float)(to.x - from.x) * p), from.y + (int)((float)(to.y - from.y) * p)); }
+            if (s->op == TO_SIZE && live) { float p = ease_io(clamp01((float)((now - step0) / (dur * 0.72f))));
+                int cx = sz_from.cx + (int)((float)(sz_to.cx - sz_from.cx) * p), cy = sz_from.cy + (int)((float)(sz_to.cy - sz_from.cy) * p);
+                if (cx != L.W || cy != L.H) SetWindowPos(g_wnd, NULL, 0, 0, cx, cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); }
+            if (now - step0 < (double)dur - 1e-6) break;
+            if (s->op == TO_SIZE) lv_sizing = 0;
+            if (s->label && !skip && npic < PIC_MAX && (live || (g_lbb.px && g_lbb.w == L.W))) {      /* the step is over: keep what the window shows now */
+                TourPic *tp = &pics[npic]; layer_fit(&pic, NULL, L.W, L.H);
+                if (live) { screen_grab(&pic, g_wnd); lv_flush = -1; lv_prev_drew = 0; } else memcpy(pic.px, g_lbb.px, (size_t)L.W * L.H * 4);
+                tour_pointer(pic.dc, g_mouse, 0); GdiFlush();
+                swprintf(tp->path, MAX_PATH * 2, L"%ls\\%02d-%hs.png", argv[2], nkey, s->label); tp->w = L.W; tp->h = L.H;
+                if (live) { tp->px = malloc((size_t)L.W * L.H * 4); if (tp->px) { memcpy(tp->px, pic.px, (size_t)L.W * L.H * 4); npic++; } }      /* (written when the script is over: saving takes time) */
+                else png_save(tp->path, pic.px, L.W, L.H);
+                if (idx) fprintf(idx, "%02d %s frame %d t %.2f cost %.2f ms\n", nkey, s->label, nframe, now - t_begin, g_cost * 1000.0); nkey++; }
+            si++; began = 0;
+        }
+        demo_tick(g_wnd);
+        if (!IsWindow(g_wnd)) break;
+        if (!live) frame(g_wnd);
+        else { unsigned was = g_stat_drawn; double e;
+            if (anim_active(g_wnd)) frame(g_wnd); else g_frame_last = 0;
+            if (!IsWindow(g_wnd)) break;
+            e = now_s(); if (g_cost > lv_brake) lv_brake = g_cost;
+            if (g_stat_drawn != was) { lv_drawn++;
+                if (lv_sizing) { if (lv_nrs < LV_MAX) lv_rs[lv_nrs++] = (float)g_stat_cost; }
+                else if (g_stat_heavy) { if (lv_nall < LV_MAX) lv_all[lv_nall++] = (float)g_stat_cost; }
+                else if (lv_ncost < LV_MAX) lv_cost[lv_ncost++] = (float)g_stat_cost;
+                if (!lv_sizing && lv_prev_drew && lv_ngap < LV_MAX) lv_gap[lv_ngap++] = (float)(e - lv_prev_end);
+                if (lv_in0 >= 0 && e - lv_in0 > lv_in_max) lv_in_max = e - lv_in0;
+                lv_prev_end = e; lv_prev_drew = !lv_sizing; }
+            else lv_prev_drew = 0;
+            lv_in0 = -1; }
+        if (!IsWindow(g_wnd)) break;
+        if (raw && g_lbb.px && g_lbb.w == L.W) { float pr = (float)(1.0 - (now_s() - press_t) / 0.35);
+            layer_fit(&pic, NULL, L.W, L.H); memcpy(pic.px, g_lbb.px, (size_t)L.W * L.H * 4); tour_pointer(pic.dc, g_mouse, pr > 0 ? pr : 0);
+            fwrite(pic.px, 4, (size_t)L.W * L.H, stdout); }
+        nframe++; if (!live) g_fake_now += 1.0 / 60;
+    }
+done:
+    for (int i = 0; i < npic; i++) { png_save(pics[i].path, pics[i].px, pics[i].w, pics[i].h); free(pics[i].px); }
+    if (idx && live) {
+        float per, worst_turn; int next = 0, one = 0, more = 0;
+        qsort(lv_per, (size_t)lv_nper, sizeof(float), cmp_float); per = at_share(lv_per, lv_nper, 0.5f); worst_turn = at_share(lv_per, lv_nper, 1.0f);
+        for (int i = 0; i < lv_ngap; i++) { float k = per > 0 ? lv_gap[i] / per : 1; if (k < 1.5f) next++; else if (k < 2.5f) one++; else more++; }
+        qsort(lv_gap, (size_t)lv_ngap, sizeof(float), cmp_float); qsort(lv_cost, (size_t)lv_ncost, sizeof(float), cmp_float); qsort(lv_all, (size_t)lv_nall, sizeof(float), cmp_float); qsort(lv_rs, (size_t)lv_nrs, sizeof(float), cmp_float);
+        fprintf(idx, "live: look %s, window %dx%d at %d dpi, animations %s\n", THEMES[g_theme].id, w0, h0, g_dpi, g_motion ? "on" : "off");
+        fprintf(idx, "live: the screen is refreshed every %.2f ms (%.0f times a second); %d refreshes, a frame drawn on %d of them\n", per * 1000.0f, per > 0 ? 1.0f / per : 0.0f, lv_nper, lv_drawn);
+        fprintf(idx, "live: a frame takes %.2f ms (middle one), %.2f ms (95 in 100 are quicker), %.2f ms (the longest); %d frames\n", at_share(lv_cost, lv_ncost, 0.5f) * 1000.0f, at_share(lv_cost, lv_ncost, 0.95f) * 1000.0f, at_share(lv_cost, lv_ncost, 1.0f) * 1000.0f, lv_ncost);
+        fprintf(idx, "live: drawing the whole window anew (new state, new look) takes %.2f ms (middle one), %.2f ms (the longest); %d times\n", at_share(lv_all, lv_nall, 0.5f) * 1000.0f, at_share(lv_all, lv_nall, 1.0f) * 1000.0f, lv_nall);
+        fprintf(idx, "live: while something moves, %d frames followed the one before: %d on the very next refresh, %d one refresh late, %d later; longest gap %.2f ms\n", lv_ngap, next, one, more, at_share(lv_gap, lv_ngap, 1.0f) * 1000.0f);
+        fprintf(idx, "live: from a click or a key to its frame on the screen: at most %.2f ms; longest turn of the main loop %.2f ms\n", lv_in_max * 1000.0, worst_turn * 1000.0f);
+        fprintf(idx, "live: resizing: %d redraws at a new size, %.2f ms (middle one), %.2f ms (the longest)\n", lv_nrs, at_share(lv_rs, lv_nrs, 0.5f) * 1000.0f, at_share(lv_rs, lv_nrs, 1.0f) * 1000.0f);
+        fprintf(idx, "live: the brake for slow PCs %s (a frame's time, averaged, was at most %.2f ms; it steps in above 12)\n", lv_brake > 0.012 ? "stepped in" : "never stepped in", lv_brake * 1000.0);
+    }
+    if (idx) { fprintf(idx, "frames %d size %dx%d\n", nframe, L.W, L.H); fclose(idx); }
+    if (raw) fflush(stdout);
+    return 0;
+}
+/* ---- how long things take, per look: the background, the whole window, one button's box, the Settings card, a frame */
+static int bench_main(int argc, wchar_t **argv) {
+    FILE *f = _wfopen(argv[2], L"w"); int w = arg_i(argc, argv, L"w", S(1040)), h = arg_i(argc, argv, L"h", S(640)), reps = arg_i(argc, argv, L"reps", 40); Layer pic = { 0 };
+    if (!f) return 1;
+    g_fake_now = 100.0; fake_world(argc, argv); g_motion = 1; g_shot_t = 9; layer_fit(&pic, NULL, w, h);
+    fprintf(f, "window %dx%d at %d dpi, %d repeats, milliseconds\n%-12s %9s %9s %9s %9s %9s %9s\n", w, h, g_dpi, reps, "look", "backdrop", "window", "button", "settings", "frame", "frame+set");
+    for (int t = 0; t < NTHEMES; t++) { double a, v[6];
+        g_theme = t; g_settings = 0; layout_wh(w, h); anim_snap(); g_ui_dirty = g_dirty_all = 1; compose(pic.dc, pic.px);
+        a = real_now(); for (int i = 0; i < 5; i++) { g_bg_theme = -1; bg_ensure(pic.dc); } v[0] = (real_now() - a) / 5;
+        a = real_now(); for (int i = 0; i < 10; i++) render_static(NULL); v[1] = (real_now() - a) / 10;
+        { RECT r = rc_grow(L.play, L.ipad, L.ipad); a = real_now(); for (int i = 0; i < reps; i++) render_static(&r); v[2] = (real_now() - a) / reps; }
+        g_ui_dirty = g_dirty_all = 1; compose(pic.dc, pic.px);
+        a = real_now(); for (int i = 0; i < reps; i++) { g_amb_t += 1.0 / 60; g_fake_now += 1.0 / 60; compose(pic.dc, pic.px); } v[4] = (real_now() - a) / reps;
+        g_settings = 1; anim_snap(); g_set_dirty = 1; compose(pic.dc, pic.px);
+        a = real_now(); for (int i = 0; i < 10; i++) render_set(); v[3] = (real_now() - a) / 10;
+        a = real_now(); for (int i = 0; i < reps; i++) { g_amb_t += 1.0 / 60; g_fake_now += 1.0 / 60; compose(pic.dc, pic.px); } v[5] = (real_now() - a) / reps;
+        fprintf(f, "%-12s %9.2f %9.2f %9.2f %9.2f %9.2f %9.2f\n", THEMES[t].id, v[0] * 1000, v[1] * 1000, v[2] * 1000, v[3] * 1000, v[4] * 1000, v[5] * 1000); }
+    fclose(f); return 0;
+}
+#endif
+
 /* ------------------------------------------------------------ main */
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     (void)prev; (void)cmd;
@@ -3314,42 +3665,59 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     ctx_fn setctx = (ctx_fn)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
     if (!setctx || !setctx((HANDLE)-4 /* PER_MONITOR_AWARE_V2 */)) SetProcessDPIAware();
     InitializeCriticalSection(&g_cs); InitializeCriticalSection(&g_imgcs); InitializeCriticalSection(&g_selfcs); InitializeCriticalSection(&g_gamecs); g_selfupd_evt = CreateEventW(NULL, FALSE, FALSE, NULL);
-    { wchar_t me[MAX_PATH], old[MAX_PATH + 8]; if (GetModuleFileNameW(NULL, me, MAX_PATH)) { swprintf(old, MAX_PATH + 8, L"%ls.old", me); DeleteFileW(old); } }   /* left by an update */
+#ifdef PSO_SHOT
+    int argc = 0; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    /* The test build is the made-up launcher unless it is told otherwise: nothing of the real one is read, written, asked or
+       downloaded. Started without a switch it opens the made-up window (--demo). Only "--real" makes it the real launcher,
+       and a switch it doesn't know ends it at once - so a mistyped line can never start the real thing by accident. */
+    const wchar_t *a1 = argv && argc >= 2 ? argv[1] : L"--demo";
+    int legacy = !wcscmp(a1, L"--uninstalltest") || !wcscmp(a1, L"--settingstest") || !wcscmp(a1, L"--pick") || !wcscmp(a1, L"--real");
+    int tool = !legacy;
+    if (tool && wcscmp(a1, L"--shot") && wcscmp(a1, L"--tour") && wcscmp(a1, L"--bench") && wcscmp(a1, L"--demo")) return 2;
+#else
+    const int tool = 0;
+#endif
+    if (!tool) { wchar_t me[MAX_PATH], old[MAX_PATH + 8]; if (GetModuleFileNameW(NULL, me, MAX_PATH)) { swprintf(old, MAX_PATH + 8, L"%ls.old", me); DeleteFileW(old); } }   /* left by an update */
     (void)g_build_tag;
     { ULONG_PTR tok; GpStartupInput gi = { 1, NULL, FALSE, FALSE }; GdiplusStartup(&tok, &gi, NULL); }
     /* folders */
     wchar_t la[MAX_PATH];
     if (!GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH)) wcscpy(la, L"C:\\");
-    swprintf(g_base, MAX_PATH, L"%ls\\UE4PSO", la); CreateDirectoryW(g_base, NULL);
+    swprintf(g_base, MAX_PATH, L"%ls\\UE4PSO", la);
+#ifdef PSO_SHOT
+    if (tool) { wchar_t tp[MAX_PATH]; if (!GetTempPathW(MAX_PATH, tp)) wcscpy(tp, L"C:\\"); swprintf(g_base, MAX_PATH, L"%lsUE4PSO-preview", tp); }      /* (its own settings file, away from the player's) */
+#endif
+    CreateDirectoryW(g_base, NULL);
     swprintf(g_game, MAX_PATH, L"%ls\\Game164", g_base);                /* build 36: 1.6.4's own folder ... */
     swprintf(g_old_game, MAX_PATH, L"%ls\\Game", g_base);               /* ... and where the 2023 game was (unless the settings say another place) */
-    { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base);
-      g_installed_once = GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
-    { wchar_t ini[MAX_PATH]; GetModuleFileNameW(NULL, ini, MAX_PATH);
-      wchar_t *s = wcsrchr(ini, L'\\'); if (s) wcscpy(s + 1, L"PSOLauncher.ini");
-      FILE *f = _wfopen(ini, L"r"); char line[200];
-      if (f) { while (fgets(line, sizeof line, f)) if (!strncmp(line, "server=", 7)) {
-                   line[strcspn(line, "\r\n ")] = 0; MultiByteToWideChar(CP_UTF8, 0, line + 7, -1, g_server, 128); g_from_ini = 1; }
-               fclose(f); } }
-    {   wchar_t def[MAX_PATH]; wcscpy(def, g_game);
-        load_settings();                                                 /* may move g_game to the folder the player chose */
-        wchar_t droot[4] = { g_game[0], L':', L'\\', 0 };
-        if (_wcsicmp(def, g_game) && GetFileAttributesW(droot) == INVALID_FILE_ATTRIBUTES) {      /* that drive is not there (unplugged?) */
-            wchar_t msg[900]; swprintf(msg, 900, L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place.", g_game);
-            if (MessageBoxW(NULL, msg, L"PSO UE4 Launcher", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES) return 0;
-            wcscpy(g_game, def); g_installed_once = 0; save_settings();
-        }
-        if (!_wcsicmp(def, g_game)) CreateDirectoryW(g_game, NULL); }
+    if (!tool) {
+        { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base);
+          g_installed_once = GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
+        { wchar_t ini[MAX_PATH]; GetModuleFileNameW(NULL, ini, MAX_PATH);
+          wchar_t *s = wcsrchr(ini, L'\\'); if (s) wcscpy(s + 1, L"PSOLauncher.ini");
+          FILE *f = _wfopen(ini, L"r"); char line[200];
+          if (f) { while (fgets(line, sizeof line, f)) if (!strncmp(line, "server=", 7)) {
+                       line[strcspn(line, "\r\n ")] = 0; MultiByteToWideChar(CP_UTF8, 0, line + 7, -1, g_server, 128); g_from_ini = 1; }
+                   fclose(f); } }
+        {   wchar_t def[MAX_PATH]; wcscpy(def, g_game);
+            load_settings();                                                 /* may move g_game to the folder the player chose */
+            wchar_t droot[4] = { g_game[0], L':', L'\\', 0 };
+            if (_wcsicmp(def, g_game) && GetFileAttributesW(droot) == INVALID_FILE_ATTRIBUTES) {      /* that drive is not there (unplugged?) */
+                wchar_t msg[900]; swprintf(msg, 900, L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place.", g_game);
+                if (MessageBoxW(NULL, msg, L"PSO UE4 Launcher", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES) return 0;
+                wcscpy(g_game, def); g_installed_once = 0; save_settings();
+            }
+            if (!_wcsicmp(def, g_game)) CreateDirectoryW(g_game, NULL); }
+    }
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    load_cache();
-    { wchar_t bp[MAX_PATH * 2]; swprintf(bp, MAX_PATH * 2, L"%ls\\banner.img", g_base);
-      g_banner = load_image_file(bp);                                      /* the server's picture for the picture panel, if it ever sent one ... */
-      g_hero_img = load_image_mem(HERO_JPG, sizeof HERO_JPG);              /* ... else the launcher's own (art.h) */
-      g_logo = load_image_mem(LOGO_PNG, sizeof LOGO_PNG); }
-    g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
-    if (!g_ses) g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
-    if (g_ses) { DWORD mc = 16; WinHttpSetOption(g_ses, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &mc, sizeof mc); }   /* big files come in 6 pieces at once */
-    WinHttpSetTimeouts(g_ses, 10000, 10000, 15000, 30000);
+    if (!tool) { load_cache();
+        { wchar_t bp[MAX_PATH * 2]; swprintf(bp, MAX_PATH * 2, L"%ls\\banner.img", g_base);
+          g_banner = load_image_file(bp); }                                  /* the server's picture for the picture panel, if it ever sent one (else every look shows its own) */
+        g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+        if (!g_ses) g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
+        if (g_ses) { DWORD mc = 16; WinHttpSetOption(g_ses, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &mc, sizeof mc); }   /* big files come in 6 pieces at once */
+        WinHttpSetTimeouts(g_ses, 10000, 10000, 15000, 30000); }
+    g_logo = load_image_mem(LOGO_PNG, sizeof LOGO_PNG);
 
     HDC sdc = GetDC(NULL); g_dpi = GetDeviceCaps(sdc, LOGPIXELSY); ReleaseDC(NULL, sdc);
     {   /* the heading font travels inside the exe; if Windows won't take it, everything falls back to Segoe UI */
@@ -3357,14 +3725,12 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
         HANDLE fa = AddFontMemResourceEx((void *)FONT_SG_BOLD, sizeof FONT_SG_BOLD, NULL, &n1), fb = AddFontMemResourceEx((void *)FONT_SG_MEDIUM, sizeof FONT_SG_MEDIUM, NULL, &n2);
         g_fonts_ok = fa && fb && n1 && n2;
         BOOL an = TRUE; if (SystemParametersInfoW(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &an, 0)) g_sys_motion = an != 0;
-        g_motion = g_sys_motion && g_anim_pref;      /* "show animations in Windows" off: no opening, still dots */
+        g_motion = g_sys_motion && g_anim_pref;      /* "show animations in Windows" off: no opening, nothing drifts */
     }
     make_fonts();
 #ifdef PSO_SHOT
-    {   /* PSOLauncher --shot <file.bmp> <seconds into the opening, or 9 for the finished window> <state 0-8> <dpi> : draws one picture and exits */
-        int argc = 0; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        if (argv && argc >= 2 && !wcscmp(argv[1], L"--uninstalltest")) return uninstall_selftest();      /* build 34: the uninstall rules, on throw-away folders under %TEMP% */
-        if (argv && argc >= 3 && !wcscmp(argv[1], L"--settingstest")) {  /* build 34: reads a settings file the way load_settings does (old "askupdates=" lines, unknown themes): --settingstest <folder with launcher-settings.txt> */
+    {   if (argv && argc >= 2 && !wcscmp(argv[1], L"--uninstalltest")) return uninstall_selftest();      /* build 34: the uninstall rules, on throw-away folders under %TEMP% */
+        if (argv && argc >= 3 && !wcscmp(argv[1], L"--settingstest")) {  /* reads a settings file the way load_settings does (old "askupdates=" lines, the looks of build 34, unknown looks): --settingstest <folder with launcher-settings.txt> */
             wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_game, L"(not set)"); wcscpy(g_old_game, L"(not set)"); g_old_asked = 0; g_stay_open = 0; g_anim_pref = 1; g_theme = 0;
             load_settings();
             wprintf(L"read: game164=[%ls] old2023=[%ls] oldasked=%d stayopen=%d animations=%d theme=%hs (%d)\n", g_game, g_old_game, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, g_theme);
@@ -3379,34 +3745,14 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
             wcscpy(g_game, L"?"); load_settings(); wprintf(L"  read back from the settings file: [%ls] stayopen=%d animations=%d\n", g_game, g_stay_open, g_anim_pref);
             return 0;
         }
-        if (argv && argc >= 3 && !wcscmp(argv[1], L"--shot")) {
-            double st = argc > 3 ? _wtof(argv[3]) : 9; int state = argc > 4 ? _wtoi(argv[4]) : ST_READY; if (argc > 5) { g_dpi = _wtoi(argv[5]); make_fonts(); }
-            g_shot_t = st; g_intro_on = st < INTRO_END; g_state = state; g_online = state != ST_OFFLINE && state != ST_CONNECTING; g_lobbies = g_online ? 3 : -1; g_players = g_online ? 14 : -1; g_version = 134;
-            g_notes = _wcsdup(L"Old UE4 Body option\n- New option in Customization, Body Size: Old UE4 Body\n- It loads instantly in matches and shows on your menu character\n- GK Net Transparency now works for goalkeepers\n- Fixed the old UE4 training bug\n\nIf some customization options don't work it means they weren't a part of the old character model.");
-            g_steam.ok = state != ST_CONNECTING; wcscpy(g_steam.name, L"strawZ"); g_steam.minutes = 61234; g_steam.last_played = (long long)_time64(NULL) - 3600;
-            if (state == ST_DOWNLOADING) { g_total = 4831838208LL; g_done = 1932735283LL; g_speed = 23.5 * 1048576; wcscpy(g_status, L"Downloading ProSoccerOnline-WindowsNoEditor.pak"); }
-            else wcscpy(g_status, state == ST_READY ? L"Up to date \x2022 version 134" : state == ST_NEED ? L"Update available: version 135 (3 files, 1.2 MB)" : state == ST_OFFLINE ? L"The server didn't answer. Check your connection and press Retry." : L"Connecting to the server...");
-            const wchar_t *fl = argc > 6 ? argv[6] : L"";      /* u = an update (already installed), m = mouse over the window, s = settings open, o<seconds> = closing, t<0-5> = theme, h<0-5> = mouse on that theme's swatch, a p d = see below */
-            g_installed_once = state != ST_NEED || wcschr(fl, L'u') != NULL; g_settings = wcschr(fl, L's') != NULL;
-            g_theme = 0; { const wchar_t *tp = wcschr(fl, L't'); if (tp && tp[1] >= L'0' && tp[1] < L'0' + NTHEMES) g_theme = tp[1] - L'0'; }      /* (the preview never takes the theme from the settings file) */
-            { const wchar_t *hp = wcschr(fl, L'h'); if (hp && hp[1] >= L'0' && hp[1] < L'0' + NTHEMES) g_hot = HOT_THEME + (hp[1] - L'0'); }
-            { const wchar_t *ap = wcschr(fl, L'a'); if (ap) g_amb_t = _wtof(ap + 1); }      /* a<seconds> = where the Sayo skin's hearts and orbits are; p = mouse over the main button, d = it is held down */
-            if (wcschr(fl, L'p')) g_hot = HOT_PLAY; if (wcschr(fl, L'd')) g_hot = g_pressed = HOT_PLAY;
-            if (state == ST_NEED && !g_installed_once) wcscpy(g_status, L"Ready to install \x2022 version 134 \x2022 212 file(s), 4.50 GB");
-            if (wcschr(fl, L'o')) { g_outro_on = 1; g_shot_out = _wtof(wcschr(fl, L'o') + 1); g_intro_on = 0; }
-            g_modal = wcschr(fl, L'c') != NULL;
-            layout_wh(argc > 8 ? _wtoi(argv[7]) : S(1040), argc > 8 ? _wtoi(argv[8]) : S(640)); dots_setup(); g_mouse.x = S(700); g_mouse.y = S(420); g_mouse_in = wcschr(fl, L'm') != NULL; for (int i = 0; i < 90; i++) dots_step(1.0 / 60);
-            BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), L.W, -L.H, 1, 32, BI_RGB, 0, 0, 0, 0, 0 } }; void *bits = NULL;
-            HDC m = CreateCompatibleDC(NULL); HBITMAP bm = CreateDIBSection(m, &bi, DIB_RGB_COLORS, &bits, NULL, 0); SelectObject(m, bm);
-            compose(m, (uint32_t *)bits); GdiFlush();
-            BITMAPFILEHEADER fh = { 0x4D42, (DWORD)(sizeof fh + sizeof bi.bmiHeader + (DWORD)L.W * L.H * 4), 0, 0, sizeof fh + sizeof bi.bmiHeader };
-            FILE *f = _wfopen(argv[2], L"wb"); if (f) { fwrite(&fh, sizeof fh, 1, f); fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f); fwrite(bits, 4, (size_t)L.W * L.H, f); fclose(f); }
-            return 0;
-        }
+        if (argv && argc >= 3 && !wcscmp(argv[1], L"--shot")) return shot_main(argc, argv);
+        if (argv && argc >= 3 && !wcscmp(argv[1], L"--tour")) return tour_main(hi, argc, argv);
+        if (argv && argc >= 3 && !wcscmp(argv[1], L"--bench")) return bench_main(argc, argv);
+        if (tool) { load_settings(); wcscpy(g_game, L"C:\\Users\\Player\\AppData\\Local\\UE4PSO\\Game"); g_motion = g_sys_motion && g_anim_pref; fake_world(argc, argv); }      /* --demo (its look and switches are remembered in its own folder) */
     }
 #endif
     WNDCLASSW wc = {0};
-    wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.lpszClassName = L"UE4PSOLauncher";
+    wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.lpszClassName = tool ? L"UE4PSOLauncherPreview" : L"UE4PSOLauncher";
     {   /* build 32: after a launcher update Windows keeps showing the old launcher's icon for this file (it remembers icons by path) - tell it to look again */
         wchar_t me[MAX_PATH];
         if (wcsstr(GetCommandLineW(), L"--updated") && GetModuleFileNameW(NULL, me, MAX_PATH)) {
@@ -3417,7 +3763,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     int ww = S(1040), wh = S(640);
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     if (wh > wa.bottom - wa.top) wh = wa.bottom - wa.top; if (ww > wa.right - wa.left) ww = wa.right - wa.left;
-    g_wnd = CreateWindowExW(WS_EX_APPWINDOW, L"UE4PSOLauncher", L"PSO UE4 Launcher",
+    g_wnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, tool ? L"PSO UE4 Launcher (preview, made-up states)" : L"PSO UE4 Launcher",
                             WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
                             wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, NULL, NULL, hi, NULL);
     /* per-monitor DPI of the monitor the window opened on */
@@ -3426,9 +3772,14 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     if (getdpi) { UINT d = getdpi(g_wnd); if (d && (int)d != g_dpi) { g_dpi = d; make_fonts(); calc_layout(g_wnd); } }
     g_intro0 = now_s(); g_intro_on = g_motion;
     ShowWindow(g_wnd, show); UpdateWindow(g_wnd);
-    CloseHandle(CreateThread(NULL, 0, worker, NULL, 0, NULL));
-    CloseHandle(CreateThread(NULL, 0, side_worker, NULL, 0, NULL));
-    CloseHandle(CreateThread(NULL, 0, selfupd_thread, NULL, 0, NULL));
+    if (!tool) {
+        CloseHandle(CreateThread(NULL, 0, worker, NULL, 0, NULL));
+        CloseHandle(CreateThread(NULL, 0, side_worker, NULL, 0, NULL));
+        CloseHandle(CreateThread(NULL, 0, selfupd_thread, NULL, 0, NULL));
+    }
+#ifdef PSO_SHOT
+    else SetTimer(g_wnd, 6, 50, NULL);
+#endif
     MSG msg;
     for (;;) {
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) return 0; TranslateMessage(&msg); DispatchMessageW(&msg); }

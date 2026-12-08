@@ -2,6 +2,22 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-08 22:12 UTC - 1.6.4 list (`PSO-FILES-164`) - version 2 - 113 entries
+
+Launcher build 37 (the six looks, see the entry below); launchers on build 36 update themselves to it.
+- CHANGED `@launcher` - 1,164,288 bytes - sha256 `944389f60bbef40ea682cfa111c8453a60cdbc651b1bc436511760e9edbc31f5`
+
+Signed list SHA-256: `932bb1aeafca678b8eee91cebe67f0c869dbc15c6da51e295e8a7381586399f7`
+Signature: `11e6c6e596ed0a70065473fc3e09b6e6ff2bc8e00369ed4b1babb7d9d2b9119c49453029ab01e35d4f50bc7f3d18594cc34c6c1c42d3441edfb9b468e3989149`
+
+## 2026-12-08 22:12 UTC - version 61 - 116 entries
+
+Launcher build 37: build 36 (installs PSO 1.6.4) with six looks to pick from in Settings - Floodlight (the new standard), Aurora, Dusk, Abyss, Nebula and Sayo. Launchers on build 34 and 36 update themselves to it.
+- CHANGED `@launcher` - 1,164,288 bytes - sha256 `944389f60bbef40ea682cfa111c8453a60cdbc651b1bc436511760e9edbc31f5`
+
+Signed list SHA-256: `b0fdc510a5cfc8c0bafaf4e895ab2bcb767c5b6fc8c1ac97d33990903f873db7`
+Signature: `b05b95471043b1a7001f64101c255d9f1278a4d61e32c953a78eba55a67a2754cabec9eec8683c9eacac7ff3ad649e724884fcef70dfb91b3c7b9deb4fa28101`
+
 ## 2026-12-08 16:01 UTC - 1.6.4 list (`PSO-FILES-164`) - version 1 - 113 entries
 
 Launcher build 36 installs Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder (`Game164`), and then offers to delete the old 2023 version. This is a second signed list, served as `"sig4"` in `/launcher/manifest4`. First signed 1.6.4 list: every file is in `file-list-164.txt` at this commit.
