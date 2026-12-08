@@ -2,6 +2,21 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-08 16:01 UTC - 1.6.4 list (`PSO-FILES-164`) - version 1 - 113 entries
+
+Launcher build 36 installs Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder (`Game164`), and then offers to delete the old 2023 version. This is a second signed list, served as `"sig4"` in `/launcher/manifest4`. First signed 1.6.4 list: every file is in `file-list-164.txt` at this commit.
+
+Signed list SHA-256: `863796242364e0316708f7fd1b67a547281295850cef3fdec515672ed02061a6`
+Signature: `eb9109c88b337c4b091edc60db96a94be96cf412f28805b3f07f69f395f9672134c99def6479830a716df59c89616e273b5602121eb14cebcac7f96998752254`
+
+## 2026-12-08 16:01 UTC - version 59 - 116 entries
+
+Launcher build 36 (installs PSO 1.6.4, see the entry above); launchers on build 34 update themselves to it.
+- CHANGED `@launcher` - 821,248 bytes - sha256 `a8bbf638d5e40e38b39f446004e9c3583f290daf6e2d4cc1dfc251609e1c4c30`
+
+Signed list SHA-256: `35e8a813c98b52587f4b3fe8b7f07b7ff49d057c6ad38b5f3668a53049f41956`
+Signature: `f32b6b8ca3bb48e762a7e2732703aff0a67cb55f8c6b1cd671087288597ab3f3762010beeea689fc142a39dd72300bfb927458fbbb240693840ea0f61c6f508d`
+
 ## 2026-12-07 05:17 UTC - version 59 - 116 entries
 
 Add-on v313j: banned players see the game's own ban screen when they press a key on the start screen (account ban or hardware ban, Exit only); a player caught cheating in a lobby is banned, kicked and shown the ban screen.

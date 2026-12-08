@@ -19,8 +19,14 @@
  * drifting hearts, a ball with a bow, sticker letters, pill buttons); the others are Classic in other colours, with the
  * picture panel recoloured to match. "Ask before updating" and "Discord link (PUGs)" are gone from
  * Settings: updates behave as they always did with the switch off, and an old "askupdates=" line is simply skipped.
- * New: "Uninstall the game" (Settings) removes the game's own files from the game folder after a yes/no question. */
-#define PSO_BUILD 34          /* launcher build number (the self-update compares it) */
+ * New: "Uninstall the game" (Settings) removes the game's own files from the game folder after a yes/no question.
+ * Build 36 (2026-12-08): PSO UE4 moves to Pro Soccer Online 1.6.4 - one game, no add-on. 1.6.4 goes into a FRESH folder
+ * (%LOCALAPPDATA%\UE4PSO\Game164; next to a game folder the player had chosen: "<that folder>164"), from its own owner-signed
+ * list (/launcher/manifest4, "sig4", signed text starts "PSO-FILES-164"), with its own records (installed164.txt,
+ * files164.cache). Reason: the old launchers never delete files, so the 2023 add-on DLLs and 2023 patch paks would stay in the
+ * old folder and the 1.6.4 game would load them. The 2023 folder ("gamedir=" stays in the settings for older launchers) is
+ * offered for deletion once 1.6.4 is installed, or when the disk is too full for 1.6.4; "No" is remembered (oldasked=1). */
+#define PSO_BUILD 36          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -46,7 +52,15 @@
 /* the owner's file-list key (strawZ, build 29; public half - the private half never leaves his PC): X || Y of an ECDSA P-256 key.
    build 26/27 had the server owner's key here; since build 28 the owner can't approve updates. */
 #define APPROVER_NAME L"strawZ"
+#ifdef PSO_LOCALTEST   /* sandbox test build only, never for players: a throw-away test key, plain HTTP to 127.0.0.1:8768 */
+static const unsigned char FILES_PUB[64] = { 0xf6, 0x6e, 0xb9, 0xa8, 0xcd, 0xd7, 0x5c, 0x01, 0xd3, 0x1b, 0x61, 0x37, 0x57, 0x4d, 0xa9, 0x08, 0x3f, 0x55, 0x5b, 0xee, 0xfc, 0x0c, 0xc8, 0xaf, 0xc6, 0x7b, 0xc6, 0xae, 0x24, 0x28, 0x3b, 0x64, 0xfb, 0x14, 0x1a, 0xcc, 0x3c, 0x83, 0xb3, 0x03, 0xe8, 0x48, 0x66, 0x04, 0xd6, 0xc3, 0xad, 0xc3, 0x74, 0xb7, 0x13, 0xba, 0x78, 0x85, 0xac, 0x91, 0x32, 0x7e, 0xb6, 0xa3, 0xe2, 0x37, 0x3b, 0x30 };
+#define PSO_PORT 8768
+#define PSO_SECURE 0
+#else
 static const unsigned char FILES_PUB[64] = { 0x69, 0xb9, 0x46, 0x07, 0x84, 0x26, 0x39, 0xce, 0xce, 0x25, 0x86, 0x24, 0x8f, 0xbf, 0x3b, 0x22, 0x1f, 0xdd, 0x38, 0x36, 0x1d, 0x92, 0xd8, 0x12, 0x28, 0x16, 0xbf, 0x1c, 0x72, 0xcd, 0xfc, 0xf8, 0xe4, 0x5c, 0x39, 0x88, 0x86, 0x0f, 0xdb, 0x90, 0xde, 0x4d, 0xfc, 0x07, 0x0a, 0xbe, 0xce, 0xa8, 0x63, 0xa9, 0xe8, 0xf0, 0xca, 0x12, 0xee, 0xc7, 0x76, 0xcc, 0xdc, 0x62, 0x0c, 0xdc, 0xcc, 0x3e };
+#define PSO_PORT 443
+#define PSO_SECURE WINHTTP_FLAG_SECURE
+#endif
 #define WM_REFRESH (WM_APP + 1)
 
 /* ------------------------------------------------------------ state shared with the UI */
@@ -60,6 +74,18 @@ static volatile LONGLONG g_done, g_total;
 static volatile int g_installed_once;
 static HWND g_wnd;
 static wchar_t g_server[128] = DEFAULT_SERVER, g_base[MAX_PATH], g_game[MAX_PATH];
+static wchar_t g_old_game[MAX_PATH];  /* build 36: the 2023 game's folder ("gamedir=", default UE4PSO\Game) - only ever offered for deletion */
+static int g_old_asked;               /* build 36: the player answered the "delete the old version?" question (oldasked=1) */
+#define WM_ASK_OLD (WM_APP + 0x7A)    /* build 36: worker -> window: ask about the old 2023 folder (wParam 1 = because the disk is full) */
+#define CACHE_NAME L"files164.cache"  /* build 36: 1.6.4's records (the 2023 game's were files2.cache / installed.txt) */
+#define STATE_NAME L"installed164.txt"
+#define OLD_CACHE_NAME L"files2.cache"
+#define OLD_STATE_NAME L"installed.txt"
+#define OLD_MARKER1 L"ProSoccerOnline\\Binaries\\Win64\\pso_core.dll"   /* build 36: only the 2023 game (the add-on) has these */
+#define OLD_MARKER2 L"ProSoccerOnline\\Binaries\\Win64\\xinput1_3.dll"
+static volatile LONG g_old_posted, g_old_disk_posted;                     /* build 36: the question was sent this run (after install / disk full) */
+static int old_game_there(void);
+static int holds_old_game(const wchar_t *dir);
 /* the player's own choices, kept in %LOCALAPPDATA%\UE4PSO\launcher-settings.txt */
 static int g_stay_open;               /* 1 = the launcher stays on screen while the game runs (0 = it hides and comes back afterwards) */
 static int g_anim_pref = 1;           /* 1 = opening, closing and the moving background */
@@ -83,9 +109,9 @@ static int tls_error(DWORD e) { return e == 12175 /* SECURE_FAILURE */ || e == 1
 static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG range_to);
 static HINTERNET open_req(const wchar_t *path, LONGLONG range_from) { return open_req_r(path, range_from, -1); }
 static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG range_to) {   /* range_to: last byte wanted, -1 = to the end */
-    HINTERNET c = WinHttpConnect(g_ses, g_server, 443, 0);
+    HINTERNET c = WinHttpConnect(g_ses, g_server, PSO_PORT, 0);
     if (!c) { g_net_err = GetLastError(); return NULL; }
-    HINTERNET r = WinHttpOpenRequest(c, L"GET", path, NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    HINTERNET r = WinHttpOpenRequest(c, L"GET", path, NULL, NULL, NULL, PSO_SECURE);
     if (!r) { g_net_err = GetLastError(); WinHttpCloseHandle(c); return NULL; }
     wchar_t hdr[64] = L"";
     if (range_to >= 0) swprintf(hdr, 64, L"Range: bytes=%lld-%lld", range_from, range_to);
@@ -195,7 +221,7 @@ static int file_info(const wchar_t *path, LONGLONG *size, LONGLONG *mtime) {
 }
 
 static void load_cache(void) {
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\files2.cache", g_base);   /* build 26: SHA-256 (files.cache had SHA-1) */
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base);   /* build 26: SHA-256 (files.cache had SHA-1); build 36: 1.6.4's own */
     FILE *f = _wfopen(path, L"r"); if (!f) return;
     char line[600];
     g_cache = calloc(4096, sizeof(CacheEnt));
@@ -206,7 +232,7 @@ static void load_cache(void) {
     fclose(f);
 }
 static void save_cache(void) {
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\files2.cache", g_base);   /* build 26: SHA-256 (files.cache had SHA-1) */
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base);   /* build 26: SHA-256 (files.cache had SHA-1); build 36: 1.6.4's own */
     FILE *f = _wfopen(path, L"w"); if (!f) return;
     for (int i = 0; i < g_nfiles; i++) {
         wchar_t fp[MAX_PATH * 2]; LONGLONG s, mt;
@@ -267,14 +293,14 @@ static int sig_ok(const char *msg, size_t n, const char *sighex) {
 static int is_hex(const char *s, int n) { for (int i = 0; i < n; i++) if (!isxdigit((unsigned char)s[i]) || isupper((unsigned char)s[i])) return 0; return 1; }
 static int fe_cmp(const void *a, const void *b) { return strcmp(((const FileEnt *)a)->p, ((const FileEnt *)b)->p); }
 /* What the owner signs (the backend's /launcher/canonical shows the same text):
-     "PSO-FILES-1\n", then for every file sorted by path "path<TAB>size<TAB>sha256\n", then "@launcher<TAB>size<TAB>sha256\n"
+     "PSO-FILES-164\n" (build 36; builds 29-35 signed "PSO-FILES-1\n" from /launcher/canonical), then for every file sorted by path "path<TAB>size<TAB>sha256\n", then "@launcher<TAB>size<TAB>sha256\n"
    when the server hands out a launcher. Version number and patch notes are not part of it (they change nothing on disk). */
 static int verify_list(const char *sighex, LONGLONG self_s, const char *self_h2) {
     FileEnt *srt = malloc((size_t)g_nfiles * sizeof(FileEnt)); if (!srt) return 0;
     memcpy(srt, g_files, (size_t)g_nfiles * sizeof(FileEnt)); qsort(srt, g_nfiles, sizeof(FileEnt), fe_cmp);
     size_t cap = (size_t)g_nfiles * 500 + 256, n = 0; char *t = malloc(cap); int ok = 0;
     if (t) {
-        n += sprintf(t + n, "PSO-FILES-1\n");
+        n += sprintf(t + n, "PSO-FILES-164\n");                     /* build 36: the 1.6.4 list (a 2023 list's signature can't pass here) */
         for (int i = 0; i < g_nfiles; i++) n += sprintf(t + n, "%s\t%lld\t%s\n", srt[i].p, srt[i].s, srt[i].h2);
         if (self_s > 0) n += sprintf(t + n, "@launcher\t%lld\t%s\n", self_s, self_h2);
         ok = sig_ok(t, n, sighex);
@@ -318,7 +344,7 @@ static int parse_manifest(const char *js) {
     const char *sf = strstr(js, "\"self\": {");
     if (sf) { double d; const char *q = strstr(sf, "\"h2\": \"");
         if (json_num(sf, "s", &d) && q && is_hex(q + 7, 64)) { ss = (LONGLONG)d; memcpy(sh, q + 7, 64); sh[64] = 0; } }
-    char sig[129] = ""; const char *sg = strstr(js, "\"sig3\": \"");          /* build 29: the owner's signature */
+    char sig[129] = ""; const char *sg = strstr(js, "\"sig4\": \"");          /* build 29: the owner's signature (build 36: "sig4", the 1.6.4 list) */
     if (sg && is_hex(sg + 9, 128) && sg[137] == '"') { memcpy(sig, sg + 9, 128); sig[128] = 0; }
     g_signed = sig[0] && verify_list(sig, ss, sh);
     EnterCriticalSection(&g_selfcs);
@@ -461,7 +487,7 @@ static int download_file(FileEnt *e) {
     }
     enc[n] = 0;
     MultiByteToWideChar(CP_UTF8, 0, enc, -1, wrel, 400);
-    swprintf(url, 1200, L"/launcher/file?v=3&p=%ls", wrel);
+    swprintf(url, 1200, L"/launcher/file4?v=4&p=%ls", wrel);          /* build 36: the 1.6.4 files */
 
     LONGLONG have = 0, mt; int from_cdn = 0;
     static int no_pieces;                                    /* the server answered whole files only: one connection from then on */
@@ -533,7 +559,7 @@ static DWORD WINAPI small_thread(LPVOID u) {           /* takes the next small f
 }
 
 static void save_state(void) {
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\installed.txt", g_base);
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base);
     FILE *f = _wfopen(path, L"w"); if (f) { fprintf(f, "version=%d\n", g_version); fclose(f); }
 }
 
@@ -588,10 +614,10 @@ static DWORD WINAPI worker(LPVOID u) {
             continue;
         }
         g_online = 1;
-        if (!json_num(info, "version", &ver)) {
-            /* the server answered, but it doesn't have the launcher part yet */
+        if (!json_num(info, "version4", &ver)) {          /* build 36: the 1.6.4 list's version */
+            /* the server answered, but it doesn't have the 1.6.4 files yet */
             free(info);
-            set_status(ST_OFFLINE, L"The server isn't set up for the launcher yet. The server owner needs to install the latest server update.");
+            set_status(ST_OFFLINE, L"The server isn't set up for Pro Soccer Online 1.6.4 yet. Retrying automatically...");
             wait_click(60);
             continue;
         }
@@ -606,7 +632,7 @@ static DWORD WINAPI worker(LPVOID u) {
         PostMessage(g_wnd, WM_REFRESH, 1, 0);
 
         EnterCriticalSection(&g_gamecs);         /* build 34: from here the file list and the game folder are the worker's (see g_gamecs) ... */
-        char *man = http_get(L"/launcher/manifest3", &code);
+        char *man = http_get(L"/launcher/manifest4", &code);         /* build 36: the 1.6.4 list */
         if (!man || code != 200 || !parse_manifest(man)) {
             free(man);
             if (code == 503)
@@ -633,6 +659,7 @@ static DWORD WINAPI worker(LPVOID u) {
             save_state(); save_cache();
             set_status(ST_READY, L"Up to date \x2022 version %d", g_version);
             LeaveCriticalSection(&g_gamecs);         /* ... to here */
+            if (!g_old_asked && old_game_there() && !InterlockedExchange(&g_old_posted, 1)) PostMessage(g_wnd, WM_ASK_OLD, 0, 0);   /* build 36: 1.6.4 is in: the old 2023 game? (once a run, until answered) */
             if (game_running()) start_monitor();
             /* keep the numbers fresh, and notice a new update while the launcher is open (like Steam) */
             for (int t = 0;; t++) {
@@ -645,7 +672,7 @@ static DWORD WINAPI worker(LPVOID u) {
                     g_lobbies = (int)lob; g_players = (int)pl; g_online = 1;
                     PostMessage(g_wnd, WM_REFRESH, 0, 0);
                 }
-                int newer = i2 && code == 200 && json_num(i2, "version", &nv) && (int)nv != g_version;
+                int newer = i2 && code == 200 && json_num(i2, "version4", &nv) && (int)nv != g_version;
                 free(i2);
                 EnterCriticalSection(&g_gamecs);     /* build 34: (an uninstall can't slip in between this look and the new state) */
                 int again = g_rescan != 0;
@@ -678,6 +705,7 @@ static DWORD WINAPI worker(LPVOID u) {
         if (GetDiskFreeSpaceExW(g_game[1] == L':' ? droot : g_base, &freeb, NULL, NULL) && (LONGLONG)freeb.QuadPart < need + (256LL << 20)) {
             set_status(ST_ERROR, L"Not enough disk space: %.1f GB free space needed. Free some space and press Retry.", need / 1073741824.0);
             LeaveCriticalSection(&g_gamecs);
+            if (old_game_there() && !InterlockedExchange(&g_old_disk_posted, 1)) PostMessage(g_wnd, WM_ASK_OLD, 1, 0);   /* build 36: the old 2023 game could make room (asked once a run, even after a "No") */
             wait_click(0);
             continue;
         }
@@ -758,7 +786,11 @@ static int proc_exists(const wchar_t *name) {
     return found;
 }
 static int game_running(void) {
+#ifdef PSO_LOCALTEST                                                     /* (sandbox test build: a real game open on the test PC isn't "the game") */
+    return proc_exists(L"PSO-localtest-game.exe");
+#else
     return proc_exists(L"ProSoccerOnline-Win64-Shipping.exe") || proc_exists(L"ProSoccerOnline.exe");
+#endif
 }
 static void steam_refresh(void);
 static volatile int g_monitoring;
@@ -2521,21 +2553,37 @@ static int hit_item(int x, int y) {
 /* ---- the player's choices: one small text file */
 static void settings_file(wchar_t *p) { swprintf(p, MAX_PATH * 2, L"%ls\\launcher-settings.txt", g_base); }
 static void save_settings(void) {
-    wchar_t p[MAX_PATH * 2]; char dir[MAX_PATH * 4] = ""; settings_file(p);
+    wchar_t p[MAX_PATH * 2]; char dir[MAX_PATH * 4] = "", old[MAX_PATH * 4] = ""; settings_file(p);
     WideCharToMultiByte(CP_UTF8, 0, g_game, -1, dir, sizeof dir, NULL, NULL);
+    WideCharToMultiByte(CP_UTF8, 0, g_old_game, -1, old, sizeof old, NULL, NULL);
     FILE *f = _wfopen(p, L"wb"); if (!f) return;
-    fprintf(f, "gamedir=%s\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\n", dir, g_stay_open, g_anim_pref, THEMES[g_theme].id); fclose(f);
+    /* build 36: "gamedir=" is the 2023 game's folder (older launchers still read it), "gamedir164=" is 1.6.4's */
+    if (old[0]) fprintf(f, "gamedir=%s\r\n", old);
+    fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id); fclose(f);
 }
 static void load_settings(void) {
-    wchar_t p[MAX_PATH * 2]; char line[MAX_PATH * 4]; settings_file(p);
+    wchar_t p[MAX_PATH * 2], old[MAX_PATH] = L"", def_old[MAX_PATH]; char line[MAX_PATH * 4]; int have164 = 0; settings_file(p);
     FILE *f = _wfopen(p, L"rb"); if (!f) return;
     while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n")] = 0;
-        if (!strncmp(line, "gamedir=", 8) && line[8]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 8, -1, w, MAX_PATH) > 3 && w[1] == L':') wcscpy(g_game, w); }
+        if (!strncmp(line, "gamedir=", 8) && line[8]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 8, -1, w, MAX_PATH) > 3 && w[1] == L':') wcscpy(old, w); }
+        else if (!strncmp(line, "gamedir164=", 11) && line[11]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 11, -1, w, MAX_PATH) > 3 && w[1] == L':') { wcscpy(g_game, w); have164 = 1; } }
+        else if (!strncmp(line, "oldasked=", 9)) g_old_asked = line[9] == '1';
         else if (!strncmp(line, "stayopen=", 9)) g_stay_open = line[9] == '1';
         else if (!strncmp(line, "animations=", 11)) g_anim_pref = line[11] != '0';
         else if (!strncmp(line, "theme=", 6)) g_theme = theme_by_id(line + 6); }      /* build 34; a name it doesn't know (or no line) = Classic */
     /* (lines it doesn't know are skipped: "askupdates=" from builds 27 to 33 is one of them since build 34) */
     fclose(f);
+    /* build 36: the 2023 game's folder stays known (for the "delete the old version?" question). A player who had chosen
+       their own folder for it gets 1.6.4 next to it, in "PSO 1.6.4" (never inside the old one) */
+    swprintf(def_old, MAX_PATH, L"%ls\\Game", g_base);
+    if (old[0]) {
+        size_t n = wcslen(old); while (n > 3 && old[n - 1] == L'\\') old[--n] = 0;
+        wcscpy(g_old_game, old);
+        if (!have164 && _wcsicmp(old, def_old)) {
+            wchar_t *s = wcsrchr(old, L'\\');
+            if (s && s - old >= 2) { s[1] = 0; if (wcslen(old) + 10 < MAX_PATH) swprintf(g_game, MAX_PATH, L"%lsPSO 1.6.4", old); }
+        }
+    }
 }
 
 /* ---- choosing where the game is installed (only before the first install) */
@@ -2544,7 +2592,7 @@ static const wchar_t *g_test_pick;                                       /* test
 #endif
 /* ---- build 34: "Uninstall the game" (Settings)
  * What goes: only the game's own files and folders at the top of the game folder - the names the launcher itself put there,
- * read from its list of checked files (files2.cache) and from the file list the owner signed. Today that is
+ * read from its list of checked files (files164.cache) and from the file list the owner signed. Today that is
  * "ProSoccerOnline.exe", "ProSoccerOnline" and "Engine". Anything else that lies in the folder is left alone, and the folder
  * itself only goes when it is empty afterwards. A link to another place (junction) is removed as a link, never followed.
  * The marker: the folder must hold ProSoccerOnline.exe - the program this launcher starts. Without it the folder isn't taken
@@ -2588,9 +2636,24 @@ static int unin_marker_ok(const wchar_t *dir) {                          /* the 
     wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\" GAME_MARKER, dir);
     DWORD a = GetFileAttributesW(p); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
+/* build 36: the old 2023 game. It is "there" when its folder passes the same safety rules as an uninstall, holds the game's
+   program and one of the files only the 2023 game (the add-on) had, and is not the 1.6.4 folder (nor inside it, nor holding it) */
+static int holds_old_game(const wchar_t *dir) {
+    wchar_t p[MAX_PATH * 2];
+    swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_MARKER1, dir); if (GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES) return 1;
+    swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_MARKER2, dir); return GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES;
+}
+static int old_game_there(void) {
+    wchar_t a[MAX_PATH], b[MAX_PATH], why[300];
+    if (!g_old_game[0] || !unin_path_ok(g_old_game, a, why, 300) || !unin_marker_ok(a) || !holds_old_game(a)) return 0;
+    if (unin_path_ok(g_game, b, why, 300) && (path_inside(a, b) || path_inside(b, a))) return 0;
+    return 1;
+}
+static int g_old_tops;                                                   /* build 36: 1 = game_tops() gives the 2023 game's fixed names */
 /* the game's names at the top of its folder: the first part of every path in the launcher's own lists */
 static int game_tops(wchar_t tops[TOPS_MAX][80]) {
     int n = 0;
+    if (g_old_tops) { wcscpy(tops[0], L"ProSoccerOnline"); wcscpy(tops[1], L"Engine"); wcscpy(tops[2], GAME_MARKER); return 3; }   /* (the 2023 file list's only top names) */
     for (int pass = 0; pass < 2; pass++) { int cnt = pass ? (g_signed ? g_nfiles : 0) : g_ncache;       /* (the server's list only when the owner's signature on it is valid) */
         for (int i = 0; i < cnt; i++) { const char *p = pass ? g_files[i].p : g_cache[i].p; char a[80]; wchar_t w[80]; int k = 0, have = 0;
             while (p[k] && p[k] != '/' && p[k] != '\\' && k < 79) { a[k] = p[k]; k++; }
@@ -2680,8 +2743,8 @@ static void uninstall_game(HWND h) {
     if (r) {                                                             /* the game is gone (or mostly): back to "not installed", and the worker starts from the top */
         wchar_t p[MAX_PATH * 2];
         g_installed_once = 0; g_auto_retry = 0; g_unin_left = r == 2;
-        swprintf(p, MAX_PATH * 2, L"%ls\\installed.txt", g_base); DeleteFileW(p);
-        swprintf(p, MAX_PATH * 2, L"%ls\\files2.cache", g_base); DeleteFileW(p);
+        swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base); DeleteFileW(p);
+        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p);
         free(g_cache); g_cache = NULL; g_ncache = 0;
         g_total = 0; g_done = 0; g_speed = 0; InterlockedExchange(&g_play_pending, 0);
         InterlockedExchange(&g_rescan, 1);
@@ -2699,6 +2762,43 @@ static void uninstall_game(HWND h) {
     else swprintf(msg, 1600, gone ? L"The game was uninstalled. This folder is gone:\n\n%ls\n\nYour launcher settings are kept. Press Install whenever you want the game back."
                                   : L"The game was uninstalled.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.\n\nYour launcher settings are kept. Press Install whenever you want the game back.", dir);
     MessageBoxW(h, msg, T, r == 1 ? MB_ICONINFORMATION : MB_ICONWARNING);
+}
+/* build 36: "delete the old 2023 version?" - once 1.6.4 is installed (disk = 0), or when there is no room for 1.6.4 (disk = 1).
+   Same rules as the uninstall (safe folder, marker, only the game's own top names; anything else stays). The answer is kept
+   (oldasked=1), so the question after an install comes once; the disk-full one comes once a run. */
+static void ask_old_game(HWND h, int disk) {
+    static const wchar_t *T = L"PSO UE4 Launcher \x2022 old version";
+    wchar_t dir[MAX_PATH], why[500] = L"", msg[1600];
+    if (g_ui_busy || (!disk && g_old_asked) || !old_game_there() || !unin_path_ok(g_old_game, dir, why, 500)) return;
+    swprintf(msg, 1600, disk
+        ? L"There isn't enough free space for Pro Soccer Online 1.6.4.\n\nThe old PSO UE4 version (2023) is still installed in\n\n%ls\n\n"
+          L"and takes several GB. The launcher doesn't use it any more. Delete it now to make room?\n\n"
+          L"Only the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone."
+        : L"Pro Soccer Online 1.6.4 is installed.\n\nThe old PSO UE4 version (2023) is still in\n\n%ls\n\n"
+          L"The launcher doesn't use it any more. Delete it to free several GB?\n\n"
+          L"Only the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone.", dir);
+    g_ui_busy = 1;
+    int yes = MessageBoxW(h, msg, T, MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES;
+    g_old_asked = 1; save_settings();
+    if (!yes) { g_ui_busy = 0; return; }
+    if (game_running()) { g_ui_busy = 0; MessageBoxW(h, L"Pro Soccer Online is running, so nothing was deleted.\n\nClose the game; the launcher will ask again next time it starts.", T, MB_ICONINFORMATION); g_old_asked = 0; save_settings(); return; }
+    wchar_t now[MAX_PATH], why2[300];
+    if (!old_game_there() || !unin_path_ok(g_old_game, now, why2, 300) || _wcsicmp(now, dir)) { g_ui_busy = 0; return; }   /* (gone or changed meanwhile) */
+    HCURSOR oldc = SetCursor(LoadCursor(NULL, IDC_WAIT));
+    int left = 0, gone = 0; g_old_tops = 1; int r = uninstall_dir(dir, why, 500, &left, &gone); g_old_tops = 0;
+    if (r == 1) { wchar_t p[MAX_PATH * 2];                                  /* the 2023 game's own records go too */
+        swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_STATE_NAME, g_base); DeleteFileW(p);
+        swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_CACHE_NAME, g_base); DeleteFileW(p); }
+    SetCursor(oldc); g_ui_busy = 0;
+    llog("old 2023 game: delete result %d, %d left, folder %s", r, left, gone ? "removed" : "kept");
+    if (!r) swprintf(msg, 1600, L"Nothing was deleted in\n\n%ls\n\nWhy: %ls.", dir, why);
+    else if (r == 2) swprintf(msg, 1600, L"Most of the old version was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\nYou can delete them yourself.", left, dir);
+    else swprintf(msg, 1600, gone ? L"The old version was deleted. This folder is gone:\n\n%ls%ls"
+                                  : L"The old version was deleted.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.%ls",
+                  dir, disk ? L"\n\nThe launcher tries the 1.6.4 install again now." : L"");
+    MessageBoxW(h, msg, T, r == 1 ? MB_ICONINFORMATION : MB_ICONWARNING);
+    if (disk && r) g_go = 1;                                              /* (the "Retry" the disk-full message asked for) */
+    touch(h);
 }
 #ifdef PSO_SHOT
 /* PSOLauncher --uninstalltest : tries the uninstall rules on throw-away folders it makes under %TEMP%, prints what happened.
@@ -2808,6 +2908,28 @@ static int uninstall_selftest(void) {
     { why[0] = 0; int ok = unin_path_ok(real, dir, why, 500);
       wprintf(L"    path rule: %ls%ls;  marker %ls there\n", ok ? L"accepted" : L"refused: ", ok ? L"" : why, ok && unin_marker_ok(dir) ? L"is" : L"is not"); }
 
+    wprintf(L"10. build 36: the old 2023 game (its own file, fixed names, never the 1.6.4 folder)\n");
+    {   wchar_t sg[MAX_PATH], so[MAX_PATH]; wcscpy(sg, g_game); wcscpy(so, g_old_game);
+        int keep = g_ncache; g_ncache = 0;                               /* (the 2023 delete must not need the 1.6.4 list) */
+        swprintf(o, MAX_PATH, L"%ls\\old\\PSO UE4", root); ut_game(o, 1); ut_file(o, OLD_MARKER1, 0);
+        ut_file(o, L"ProSoccerOnline\\Content\\Paks\\ProSoccerOnline-WindowsNoEditor_Xmas_P.pak", 0); ut_file(o, L"my notes.txt", 0);
+        swprintf(d, MAX_PATH, L"%ls\\old\\PSO 1.6.4", root); ut_game(d, 1);
+        wcscpy(g_old_game, o); wcscpy(g_game, d);
+        ut_expect(L"the 2023 folder is seen as the old game", old_game_there());
+        ut_expect(L"the 1.6.4 folder doesn't hold the old game", !holds_old_game(d));
+        wcscpy(g_game, o); ut_expect(L"not when the 1.6.4 folder is that same folder", !old_game_there());
+        swprintf(g_game, MAX_PATH, L"%ls\\inner", o); ut_expect(L"not when the 1.6.4 folder lies inside it", !old_game_there());
+        swprintf(g_game, MAX_PATH, L"%ls\\old", root); ut_expect(L"not when the 1.6.4 folder holds it", !old_game_there());
+        wcscpy(g_game, d); swprintf(g_old_game, MAX_PATH, L"%ls\\nothing-here", root); ut_expect(L"not when the old folder isn't there", !old_game_there());
+        wcscpy(g_old_game, d); swprintf(g_game, MAX_PATH, L"%ls\\other", root); ut_expect(L"not for a game without the 2023 files", !old_game_there());
+        wcscpy(g_old_game, o); wcscpy(g_game, d);
+        g_old_tops = 1; why[0] = 0; r = uninstall_dir(o, why, 500, &left, &gone); g_old_tops = 0;
+        wprintf(L"    result %d, left %d, folder gone %d %ls\n", r, left, gone, why);
+        ut_expect(L"result 1: ProSoccerOnline.exe, ProSoccerOnline, Engine gone, my notes.txt stays", r == 1 && !ut_has(o, GAME_MARKER) && !ut_has(o, L"ProSoccerOnline") && !ut_has(o, L"Engine") && ut_has(o, L"my notes.txt"));
+        ut_expect(L"the 1.6.4 folder next to it is untouched", ut_has(d, GAME_MARKER) && ut_has(d, L"ProSoccerOnline\\Content\\Paks\\ProSoccerOnline-WindowsNoEditor.pak") && ut_has(d, L"Engine"));
+        ut_expect(L"after the delete it isn't seen as the old game any more", !old_game_there());
+        g_ncache = keep; wcscpy(g_game, sg); wcscpy(g_old_game, so); }
+
     /* tidy up: the test's own folder (checked again that it is ours and under TEMP) */
     left = 0; if (path_inside(tmp, root) && wcsstr(root, L"PSO-uninstall-selftest-")) rm_tree(root, &left);
     wprintf(L"\ntest folder removed: %ls\n%ls (%d check(s) failed)\n", !ut_has(root, L"") ? L"yes" : L"NO", ut_fails ? L"SELF-TEST FAILED" : L"SELF-TEST PASSED", ut_fails);
@@ -2847,12 +2969,16 @@ static void choose_install_dir(HWND h) {
     if (!picked || g_updating) return;
     size_t n = wcslen(dir); while (n > 3 && dir[n - 1] == L'\\') dir[--n] = 0;
     if (n < 3 || dir[1] != L':') { MessageBoxW(h, L"Please pick a folder on one of this PC's drives (C:, D: ...), not a network place.", L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
-    /* an empty folder, or one that already is a PSO folder, is used as it is; anything else gets a "PSO UE4" folder inside it,
-       so the game's files never end up mixed with other things */
+    /* an empty folder, or one that already is a PSO 1.6.4 folder, is used as it is; anything else gets a "PSO 1.6.4" folder
+       inside it, so the game's files never end up mixed with other things (build 36: "PSO 1.6.4", was "PSO UE4" - the 2023 game's) */
     const wchar_t *leaf = wcsrchr(dir, L'\\'); leaf = leaf ? leaf + 1 : dir;
     swprintf(test, MAX_PATH * 2, L"%ls\\ProSoccerOnline.exe", dir);
-    if (n > 3 && (dir_empty(dir) || !_wcsicmp(leaf, L"PSO UE4") || GetFileAttributesW(test) != INVALID_FILE_ATTRIBUTES)) wcscpy(fin, dir);
-    else swprintf(fin, MAX_PATH * 2, n == 3 ? L"%lsPSO UE4" : L"%ls\\PSO UE4", dir);
+    if (n > 3 && (dir_empty(dir) || !_wcsicmp(leaf, L"PSO 1.6.4") || (GetFileAttributesW(test) != INVALID_FILE_ATTRIBUTES && !holds_old_game(dir)))) wcscpy(fin, dir);
+    else swprintf(fin, MAX_PATH * 2, n == 3 ? L"%lsPSO 1.6.4" : L"%ls\\PSO 1.6.4", dir);
+    {   /* build 36: never into the old 2023 game (its add-on files would be loaded by 1.6.4), nor into a folder around it */
+        wchar_t a[MAX_PATH], b[MAX_PATH] = L"", why[300]; int bad = holds_old_game(fin);
+        if (!bad && GetFullPathNameW(fin, MAX_PATH, b, NULL) && old_game_there() && unin_path_ok(g_old_game, a, why, 300) && (path_inside(a, b) || path_inside(b, a))) bad = 1;
+        if (bad) { MessageBoxW(h, L"That folder holds the old PSO UE4 version (2023), or lies inside it.\n\nPro Soccer Online 1.6.4 needs a folder of its own: please pick another place.", L"PSO UE4 Launcher", MB_ICONINFORMATION); return; } }
     if (wcslen(fin) > 150) { MessageBoxW(h, L"That folder's path is too long for the game. Please pick a place with a shorter path.", L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
     swprintf(test, MAX_PATH * 2, L"%ls\\write-test.tmp", fin); make_dirs(test);
     HANDLE f = CreateFileW(test, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
@@ -2992,6 +3118,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_APP + 0x77: ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0;
     case WM_PLAY_NOW: if (g_state == ST_READY) play_now(); return 0;     /* build 24: the update check after Play found nothing new */
     case WM_APP + 0x78: g_settings = 0; PostMessage(h, WM_CLOSE, 0, 0); return 0;       /* the new launcher has been started: this one leaves */
+    case WM_ASK_OLD: ask_old_game(h, (int)w); return 0;                                /* build 36: the old 2023 game's folder */
     case WM_CLOSE:
         /* closing: a short goodbye first (not when hidden / minimised, not with animations off, and a second close is immediate) */
         if (!g_outro_on && g_motion && IsWindowVisible(h) && !IsIconic(h)) {
@@ -3194,8 +3321,9 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     wchar_t la[MAX_PATH];
     if (!GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH)) wcscpy(la, L"C:\\");
     swprintf(g_base, MAX_PATH, L"%ls\\UE4PSO", la); CreateDirectoryW(g_base, NULL);
-    swprintf(g_game, MAX_PATH, L"%ls\\Game", g_base);
-    { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\installed.txt", g_base);
+    swprintf(g_game, MAX_PATH, L"%ls\\Game164", g_base);                /* build 36: 1.6.4's own folder ... */
+    swprintf(g_old_game, MAX_PATH, L"%ls\\Game", g_base);               /* ... and where the 2023 game was (unless the settings say another place) */
+    { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base);
       g_installed_once = GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
     { wchar_t ini[MAX_PATH]; GetModuleFileNameW(NULL, ini, MAX_PATH);
       wchar_t *s = wcsrchr(ini, L'\\'); if (s) wcscpy(s + 1, L"PSOLauncher.ini");
@@ -3237,9 +3365,9 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
         int argc = 0; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (argv && argc >= 2 && !wcscmp(argv[1], L"--uninstalltest")) return uninstall_selftest();      /* build 34: the uninstall rules, on throw-away folders under %TEMP% */
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--settingstest")) {  /* build 34: reads a settings file the way load_settings does (old "askupdates=" lines, unknown themes): --settingstest <folder with launcher-settings.txt> */
-            wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_game, L"(not set)"); g_stay_open = 0; g_anim_pref = 1; g_theme = 0;
+            wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_game, L"(not set)"); wcscpy(g_old_game, L"(not set)"); g_old_asked = 0; g_stay_open = 0; g_anim_pref = 1; g_theme = 0;
             load_settings();
-            wprintf(L"read: gamedir=[%ls] stayopen=%d animations=%d theme=%hs (%d)\n", g_game, g_stay_open, g_anim_pref, THEMES[g_theme].id, g_theme);
+            wprintf(L"read: game164=[%ls] old2023=[%ls] oldasked=%d stayopen=%d animations=%d theme=%hs (%d)\n", g_game, g_old_game, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, g_theme);
             if (argc > 3) { g_theme = theme_by_id("sayo"); save_settings(); g_theme = 0; load_settings(); wprintf(L"saved with theme=sayo and read again: theme=%hs\n", THEMES[g_theme].id); }
             return 0;
         }

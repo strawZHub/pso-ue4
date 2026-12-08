@@ -13,16 +13,17 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 34 (current)
+## Launcher - build 36 (current)
 
 ```
-SHA256:  c8488ac0ab8e4b88ed8682c723281620d3be69c109ea04901203d030d68e4ad8
-file:    PSOLauncher.exe  (815,616 bytes)
+SHA256:  a8bbf638d5e40e38b39f446004e9c3583f290daf6e2d4cc1dfc251609e1c4c30
+file:    PSOLauncher.exe  (821,248 bytes)
 built from: launcher/ at this commit + the launcher's pictures (art.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 34 (old layout back, theme picker: Classic, Sayo, Midnight, Pitch, Sunset, Frost; Uninstall button) trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 36 (installs Pro Soccer Online 1.6.4 into its own folder from a second signed list, then offers to delete the old 2023 version) trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 34 (previous: old layout back, theme picker, Uninstall button): `c8488ac0ab8e4b88ed8682c723281620d3be69c109ea04901203d030d68e4ad8`, 815,616 bytes (same key).
 Build 32 (previous): `dfad3c5d51c61c66a11e0551c50459dfb5adee6dc28fd840dc93a2fec14c854a`, 754,176 bytes (same key).
 Build 31 (previous): `3087e3ab72fc8594e53958bddb75ce3ff5532c773cf73ce62c92bae85f7319cb`, 754,176 bytes (same key).
 Build 30 (previous, Christmas look): `5491a5a01da60b554982a6f8860b80744d73f2b29414661552ed4801607426d0`, 1,048,064 bytes (same key).

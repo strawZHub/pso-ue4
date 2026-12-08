@@ -7,7 +7,7 @@ This repository contains **only the player-side code**:
 | Folder | What it is |
 |---|---|
 | `addon/` | `xinput1_3.dll`: an add-on loaded by the game. It adds a dark **Moon** menu theme with an in-game Sun / Moon switch, coloured name tags and the scoreboard style, **goal effects** (visuals, sounds and a picker in the menu), a Goal Effects setting in Settings > Video, and keeps the launcher up to date. |
-| `launcher/` | `PSOLauncher.exe` (**build 34**, the one players use): installs and updates the game files from a PSO server, starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
+| `launcher/` | `PSOLauncher.exe` (**build 36**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder), starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
 
 **Not included, on purpose:**
 - The game itself (executable, `.pak` files, art). *Pro Soccer Online* belongs to Skywall Studios. Get it on Steam.
@@ -63,6 +63,9 @@ Settings are saved in `%LOCALAPPDATA%\UE4PSO` (`theme.txt`, `goalfx-on.txt`, ...
   The server passes the signature on as `"sig3"` in `/launcher/manifest3`; the launcher rebuilds the same text and checks it with the
   only key built into it (`FILES_PUB` in `launcher/psolauncher.c`, fingerprint **06A6 D22A 465F 22A1**, also shown in the launcher's
   Settings). Without that signature nothing is downloaded and no launcher update is taken. State of the current list: https://play.pso-ue4.com/approval
+- **1.6.4 list (build 36+):** the 1.6.4 game is a second list with the same rules and the same key: the text starts with
+  `PSO-FILES-164`, the server passes the signature on as `"sig4"` in `/launcher/manifest4`, and the launcher installs it into its
+  own folder (`%LOCALAPPDATA%\UE4PSO\Game164`). Its newest signed text is [`file-list-164.txt`](file-list-164.txt).
 - **What changed on 2026-11-30:** build 28 accepted only the signature of an independent reviewer (Vxie, key fingerprint
   EC18 3E77 6C38 2447). From build 29 on the server owner signs updates himself again, so updates are no longer checked by a
   second person - they are still signed, logged in `UPDATES.md`, and the launcher's source is here. Build 28 launchers keep
@@ -70,7 +73,8 @@ Settings are saved in `%LOCALAPPDATA%\UE4PSO` (`theme.txt`, `goalfx-on.txt`, ...
 - Builds 26/27 checked an earlier owner key (`"sig"`), retired on 2026-11-27.
 - **Files:** SHA-256 per file (SHA-1 is only kept as the file's name on the Cloudflare storage).
 - **Public update log:** every signed list is recorded in [`UPDATES.md`](UPDATES.md) (what changed, with SHA-256) and the newest signed text is [`file-list.txt`](file-list.txt), so the whole update history is public.
-- **Check it yourself:** `python launcher/verify_file_list.py` checks the server's list and signature with the same rules;
+- **Check it yourself:** `python launcher/verify_file_list.py` checks the server's list and signature with the same rules
+  (add `--164` for the 1.6.4 list);
   `python launcher/verify_file_list.py "<your game folder>"` also checks every installed file against it.
 - Owner's public key (X || Y): `69b94607842639cece2586248fbf3b221fdd38361d92d8122816bf1c72cdfcf8e45c3988860fdb90de4dfc070abecea863a9e8f0ca12eec776ccdc620cdccc3e`
 - Not covered: the very first download of the launcher itself - check its SHA-256 against the release (see VERIFY.md).

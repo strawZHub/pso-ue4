@@ -2,6 +2,7 @@
 
     python verify_file_list.py                 -> is the server's file list signed by the server owner (strawZ)?
     python verify_file_list.py "<game folder>"  -> ...and does every file in that folder match it (SHA-256)?
+    add --164 to check the 1.6.4 list instead (launcher build 36+: "PSO-FILES-164", /launcher/manifest4, "sig4")
 
 This is the same check launcher build 28 makes before it downloads anything: the text below
 ("PSO-FILES-1", then every file as path<TAB>size<TAB>sha256, sorted, then the launcher the server hands out)
@@ -49,13 +50,16 @@ def ecdsa_ok(pub, msg, sig):
     return pt is not None and pt[0] % N == r
 
 def main():
+    v164 = "--164" in sys.argv                                # the 1.6.4 list: same rules, own header and signature field
+    if v164: sys.argv.remove("--164")
+    route, head, sigf = ("manifest4", "PSO-FILES-164", "sig4") if v164 else ("manifest3", "PSO-FILES-1", "sig3")
     ctx = ssl.create_default_context()                       # the certificate is checked, like the launcher does
-    man = json.loads(urllib.request.urlopen(f"https://{SERVER}/launcher/manifest3", context=ctx, timeout=30).read())
+    man = json.loads(urllib.request.urlopen(f"https://{SERVER}/launcher/{route}", context=ctx, timeout=30).read())
     files = sorted(man["files"], key=lambda f: f["p"])
-    text = "PSO-FILES-1\n" + "".join(f"{f['p']}\t{f['s']}\t{f['h2']}\n" for f in files)
+    text = head + "\n" + "".join(f"{f['p']}\t{f['s']}\t{f['h2']}\n" for f in files)
     if man.get("self"):
         text += f"@launcher\t{man['self']['s']}\t{man['self']['h2']}\n"
-    ok = bool(man.get("sig3")) and ecdsa_ok(FILES_PUB, text.encode(), man["sig3"])   # "sig3" = the owner's signature
+    ok = bool(man.get(sigf)) and ecdsa_ok(FILES_PUB, text.encode(), man[sigf])   # "sig3" / "sig4" = the owner's signature
     print(f"version {man['version']}: {len(files)} files, owner signature {'VALID' if ok else 'MISSING OR INVALID'}")
     if man.get("self"):
         print(f"launcher the server hands out: {man['self']['s']} bytes, SHA-256 {man['self']['h2']}")
