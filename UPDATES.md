@@ -2,6 +2,15 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-09 10:33 UTC - 1.6.4 list (`PSO-FILES-164`) - version 3 - 113 entries
+
+1.6.4 gameplay update: stamina drains 0.088 a second while sprinting (the game's own value) and refills 0.07 a second (was 0.09 / 0.09); the M2 dribble power bar fills a little slower (full after 0.59 s instead of 0.5 s); the Discords / Leagues screen shows the Official Discord and the [EU] Ballers League. Our pak now has a name like the game's own patch paks; the old `ZZZ_PSO_3_P.pak` that launchers leave behind is loaded under the new one, so it changes nothing.
+- REMOVED `ProSoccerOnline/Content/Paks/ZZZ_PSO_3_P.pak`
+- ADDED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_4_P.pak` - 65,391,219 bytes - sha256 `bc6098256693b4c7c5552f94ae93f000ab5e31629ee1581251f3d82b471c9674`
+
+Signed list SHA-256: `84c3fd4fdb5f169131c05941e26b115a2bad1c8ea640b0c17d9c05123faecea6`
+Signature: `18f3538715bc62658f8b315e7c8f87bffdcdd1b74ac5a738eddf99518bbdd562b34624c9b17e2cb20d3e2ef105a5a7340a008c8dfef2aa372c6d188ec826bb8d`
+
 ## 2026-12-08 22:12 UTC - 1.6.4 list (`PSO-FILES-164`) - version 2 - 113 entries
 
 Launcher build 37 (the six looks, see the entry below); launchers on build 36 update themselves to it.
