@@ -40,7 +40,7 @@
  * offered for deletion once 1.6.4 is installed, or when the disk is too full for 1.6.4; "No" is remembered (oldasked=1).
  * Build 37 (2026-12-08): build 35's looks (Floodlight, Aurora, Dusk, Abyss, Nebula, Sayo on the new engine) on top of
  * build 36 (Pro Soccer Online 1.6.4 in its own folder, its own signed list). Nothing else changed. */
-#define PSO_BUILD 37          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 39          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -942,6 +942,7 @@ int WINAPI GdipDrawLine(void *, void *, float, float, float, float);
 
 #define ARGB(a, r, g, b) ((DWORD)(((a) << 24) | ((r) << 16) | ((g) << 8) | (b)))
 static void *g_banner, *g_avatar, *g_backdrop, *g_logo;
+static void *g_pso_bg, *g_pso_emblem, *g_pso_ic[3];      /* build 39, the PSO UE4 look: the game's stadium picture, its logo, three of its menu signs (gears, back, play) */
 static CRITICAL_SECTION g_imgcs;
 
 static void *load_image_mem(const void *data, UINT len) {
@@ -1002,6 +1003,7 @@ static void vgrad(void *G, int x, int y, int w, int h, DWORD top, DWORD bot) {
 static int g_dpi = 96;
 #define S(v) MulDiv((v), g_dpi, 96)
 static int g_fonts_ok;
+static int g_mont_ok;                                                    /* build 39: Montserrat (the game's own menu font, carried in this exe) was taken by Windows */
 static int g_bg_theme = -1;                                              /* the look the kept background was made for (-1 = make it again) */
 static HFONT f_small, f_splash, f_splash2;                               /* a small line; the two lines of the opening */
 static HFONT k_lbl, k_tag, k_chip, k_sub, k_val, k_title, k_btn, k_btnb, k_btns, k_big, k_h2, k_text, k_hand, k_pct;      /* the Sayo skin's own (see sy_fonts) */
@@ -1026,14 +1028,15 @@ static void make_fonts(void) {
  * and movement - drawn by its own routines (th_*.h; Sayo, the first one, further down in this file). What they share is
  * what the launcher knows and does (the View below), the boxes that can be clicked (Layout) and the machinery that keeps
  * the finished pictures and moves things (the kept pictures and a frame, further down).
- *   Floodlight - a night match under the lights: black and red, slanted edges, tall narrow letters (the standard look)
+ *   PSO UE4    - build 39: the game's own menus in its dark (Moon) dress - its stadium, light on dark grey, Montserrat, its signs (the standard look for new players)
+ *   Floodlight - a night match under the lights: black and red, slanted edges, tall narrow letters (the standard look until build 38)
  *   Aurora     - northern lights over frosted glass: thin light letters, round soft shapes
  *   Dusk       - the last light over the stadium: a sunset sky, a low sun, warm frosted glass
  *   Abyss      - deep water: light falling from the surface, clear glass with a cool rim, drifting sparks
  *   Nebula     - deep space: gas clouds and stars at three depths, dark glass with a travelling glow
  *   Sayo       - polka dots and hearts (the skin of build 34, as it was)
  * The colours that say something (online green, offline red) keep their meaning in every look. */
-#define NTHEMES 6
+#define NTHEMES 7
 typedef struct {
     void (*fonts)(void);                                    /* its fonts, made again for this screen's scale */
     void (*layout)(void);                                   /* fills L from L.W and L.H */
@@ -1053,9 +1056,10 @@ typedef struct {
     const char *was[2];                                     /* looks of build 34 that now mean this one */
     const Skin *skin;
 } Theme;
-static const Skin SK_FLOOD, SK_AURORA, SK_DUSK, SK_ABYSS, SK_NEBULA, SK_SAYO;
-enum { T_FLOOD, T_AURORA, T_DUSK, T_ABYSS, T_NEBULA, T_SAYO };
+static const Skin SK_PSO, SK_FLOOD, SK_AURORA, SK_DUSK, SK_ABYSS, SK_NEBULA, SK_SAYO;
+enum { T_PSO, T_FLOOD, T_AURORA, T_DUSK, T_ABYSS, T_NEBULA, T_SAYO };
 static const Theme THEMES[NTHEMES] = {
+    { "pso", L"PSO UE4", L"The look of the game itself", 0x1A1A1D, 0xFFFFFF, 0xA6A6AE, 0x000000, 0.62f, { NULL, NULL }, &SK_PSO },
     { "floodlight", L"Floodlight", L"A night match under the lights", 0x050506, 0xFFFFFF, 0xA3A3AD, 0x000000, 0.66f, { "classic", NULL }, &SK_FLOOD },
     { "aurora", L"Aurora", L"Northern lights on frosted glass", 0x050A14, 0xF2F8FF, 0xA9BBD0, 0x03070E, 0.58f, { "midnight", "frost" }, &SK_AURORA },
     { "dusk", L"Dusk", L"The last light over the stadium", 0x0A080C, 0xFFF3E8, 0xC9BCBC, 0x050306, 0.64f, { "sunset", NULL }, &SK_DUSK },
@@ -1074,7 +1078,7 @@ static void skins_fonts(void) { for (int i = 0; i < NTHEMES; i++) { int same = 0
 static int theme_by_id(const char *id) {                                 /* a name it doesn't know = the standard look */
     for (int i = 0; i < NTHEMES; i++) if (!strcmp(THEMES[i].id, id)) return i;
     for (int i = 0; i < NTHEMES; i++) for (int k = 0; k < 2; k++) if (THEMES[i].was[k] && !strcmp(THEMES[i].was[k], id)) return i;
-    return 0;
+    return T_PSO;
 }
 /* the Sayo skin's colours (its routines are further down) */
 enum { SY_A1 = 0xFF5C9A, SY_A2 = 0xFF9AC1, SY_INK = 0xFFEAF3, SY_MUTED = 0xC79BB1, SY_PLUM = 0x2A1426,      /* pink, rose, text, second lines, a plum for small backgrounds */
@@ -1477,6 +1481,24 @@ static void avatar_draw(void *G, int x, int y, int d) {
 }
 
 /* ------------------------------------------------------------ the looks */
+/* build 39: a look's sign in Settings is a piece of that look's own picture (art.h); the signs drawn by hand (builds 35 to 38) stay
+   in the looks' files for the case that a picture does not load */
+static void *g_look_pic[NTHEMES];
+static void look_pics_load(void) {                                       /* unpacked once: left as JPEGs they would be unpacked again at every drawing */
+    static const struct { const unsigned char *d; UINT n; } src[NTHEMES] = { { LOOK_PIC_PSO_JPG, sizeof LOOK_PIC_PSO_JPG }, { LOOK_PIC_FLOOD_JPG, sizeof LOOK_PIC_FLOOD_JPG }, { LOOK_PIC_AURORA_JPG, sizeof LOOK_PIC_AURORA_JPG },
+        { LOOK_PIC_DUSK_JPG, sizeof LOOK_PIC_DUSK_JPG }, { LOOK_PIC_ABYSS_JPG, sizeof LOOK_PIC_ABYSS_JPG }, { LOOK_PIC_NEBULA_JPG, sizeof LOOK_PIC_NEBULA_JPG }, { LOOK_PIC_SAYO_JPG, sizeof LOOK_PIC_SAYO_JPG } };
+    for (int i = 0; i < NTHEMES; i++) { void *img = load_image_mem(src[i].d, src[i].n), *bmp = NULL, *g2 = NULL; UINT w = 0, h = 0;
+        if (!img) continue;
+        GdipGetImageWidth(img, &w); GdipGetImageHeight(img, &h);
+        if (w && h && GdipCreateBitmapFromScan0((int)w, (int)h, 0, 0x00022009 /* 32-bit, no alpha */, NULL, &bmp) == 0 && bmp) {
+            if (GdipGetImageGraphicsContext(bmp, &g2) == 0 && g2) { GdipDrawImageRectI(g2, img, 0, 0, (int)w, (int)h); GdipDeleteGraphics(g2); g_look_pic[i] = bmp; } else GdipDisposeImage(bmp); }
+        GdipDisposeImage(img); }
+}
+static int look_pic(void *G, RECT r, int i) {                            /* look i's sign into r (who calls has set the outline); 0 = there is no picture */
+    if (i < 0 || i >= NTHEMES || !g_look_pic[i]) return 0;
+    draw_img(G, g_look_pic[i], r.left - 1, r.top - 1, r.right - r.left + 2, r.bottom - r.top + 2); return 1;      /* (a pixel over every edge: no edge that fades out) */
+}
+#include "th_pso.h"
 #include "th_floodlight.h"
 #include "th_aurora.h"
 #include "th_dusk.h"
@@ -1844,6 +1866,7 @@ static void sy_pick(void *G, RECT r, int i) {
 }
 /* this look as a small sign: plum, polka dots, a pink heart */
 static void sy_emblem(void *G, RECT r) {
+    if (look_pic(G, r, T_SAYO)) return;                                  /* build 39 */
     int w = r.right - r.left, h = r.bottom - r.top; float u = (float)w / 28.0f, cx = (float)(r.left + r.right) * 0.5f, cy = (float)(r.top + r.bottom) * 0.5f;
     vgrad(G, r.left, r.top, w, h, XA(255, 0x3C1B38), XA(255, 0x241021));
     g_disc(G, (float)r.left + 5.0f * u, (float)r.top + 6.0f * u, 4.4f * u, XA(64, 0xFF96C3)); g_disc(G, (float)r.left + 23.5f * u, (float)r.top + 22.0f * u, 4.8f * u, XA(64, 0xFF96C3));
@@ -2282,8 +2305,9 @@ static void compose_intro(HDC m, Surf *f) {                             /* the o
     for (int k = 0; k < L.nparts; k++) {                                 /* each part rises into place and comes out of the dark, one after the other */
         float e = seg(t, 0.96 + gapk * k, 0.60); if (e <= 0.004f) continue;
         int dy = (int)((1 - e) * (float)S(30));
-        sf_from(f, g_lui.px, L.part[k], 0, dy, e);
-        if (k == 0 && t < 1.40) sf_from(f, g_lbg.px, rc_grow(tl, 1, 1), 0, dy, e);      /* the logo is still on its way to this spot */
+        if (TH->skin == &SK_PSO) ps_rise(f, g_lui.px, g_lwall.px, k, dy, e, t);      /* build 39: its parts lie open on the stadium - only what is not stadium rises, and its logo waits for the opening's */
+        else { sf_from(f, g_lui.px, L.part[k], 0, dy, e);
+            if (k == 0 && t < 1.40) sf_from(f, g_lbg.px, rc_grow(tl, 1, 1), 0, dy, e); }      /* the logo is still on its way to this spot */
         if (k == L.nparts - 1 && e > 0.985f) all_in = 1;
     }
     sf_from(f, g_lui.px, full, 0, 0, seg(t, INTRO_END - 0.26, 0.26));     /* what lies between the parts (their shadows) comes last, so nothing jumps when the opening ends */
@@ -2294,7 +2318,8 @@ static void compose_intro(HDC m, Surf *f) {                             /* the o
     if (t < 1.40) {
         int lx = (int)(cx - sz / 2), ly = (int)(cy - sz / 2), ls = (int)sz;
         EnterCriticalSection(&g_imgcs);
-        if (g_logo && in > 0.01f) { if (dark) img_alpha(G, g_logo, lx, ly, ls, ls, in); else img_tint(G, g_logo, lx, ly, ls, ls, TH->ink, in); }      /* (the logo is white: on a light look it is printed in the look's ink) */
+        if (TH->skin == &SK_PSO && g_pso_emblem && in > 0.01f) { int lh = ps_em_w > 0 ? ls * ps_em_h / ps_em_w : ls; img_alpha(G, g_pso_emblem, lx, (int)(cy - (float)lh / 2), ls, lh, in); }      /* build 39: the PSO UE4 look's logo in the middle is the game's own - that one flies, and lands on itself */
+        else if (g_logo && in > 0.01f) { if (dark) img_alpha(G, g_logo, lx, ly, ls, ls, in); else img_tint(G, g_logo, lx, ly, ls, ls, TH->ink, in); }      /* (the logo is white: on a light look it is printed in the look's ink) */
         LeaveCriticalSection(&g_imgcs);
         float na = name * (1 - out);
         if (na > 0.01f) {
@@ -2325,7 +2350,8 @@ static void compose(HDC m, uint32_t *px) {                              /* one f
         for (int k = 0; k < L.nparts; k++) {
             double p = (ot - 0.028 * (L.nparts - 1 - k)) / 0.25; if (p < 0) p = 0; if (p > 1) p = 1;
             float e = 1.0f - (float)(p * p * p);
-            sf_from(&f, g_lui.px, L.part[k], 0, (int)((1 - e) * (float)S(24)), e);
+            if (TH->skin == &SK_PSO) ps_rise(&f, g_lui.px, g_lwall.px, k, (int)((1 - e) * (float)S(24)), e, -1.0);      /* build 39: as in the opening */
+            else sf_from(&f, g_lui.px, L.part[k], 0, (int)((1 - e) * (float)S(24)), e);
         }
         g_fx_dyn = 0; TH->skin->fx(m, &f, fade * (1.0f - seg(ot, 0.0, 0.12))); g_fx_dyn = 1;      /* (what drifts goes first) */
         return;
@@ -2465,6 +2491,8 @@ static void frame(HWND h) {
 
 /* ---- the player's choices: one small text file */
 static void settings_file(wchar_t *p) { swprintf(p, MAX_PATH * 2, L"%ls\\launcher-settings.txt", g_base); }
+#define LOOK_GEN 39                                                      /* the build that last changed the standard look; written into the settings as "lookgen=" */
+static int g_look_gen;                                                   /* the one the settings file was written under (0 = build 38 or older, or no file) */
 static void save_settings(void) {
     wchar_t p[MAX_PATH * 2]; char dir[MAX_PATH * 4] = "", old[MAX_PATH * 4] = ""; settings_file(p);
     if (g_robot) return;                                                 /* (test build: a scripted session leaves no file behind) */
@@ -2473,7 +2501,17 @@ static void save_settings(void) {
     FILE *f = _wfopen(p, L"wb"); if (!f) return;
     /* build 36: "gamedir=" is the 2023 game's folder (older launchers still read it), "gamedir164=" is 1.6.4's */
     if (old[0]) fprintf(f, "gamedir=%s\r\n", old);
-    fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id); fclose(f);
+    fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\nlookgen=%d\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, LOOK_GEN); fclose(f);      /* build 39: "lookgen=" - see first_look */
+}
+static void load_settings(void);
+/* build 39: the look at the start. The standard look is PSO UE4 (the game's own menus). A look the player chose stays - with one
+   exception: "floodlight" in a file from build 38 or older. Floodlight was the standard look then and every such file names it,
+   chosen or not (the file is written when the game's folder is set), so it counts as "none chosen" and becomes PSO UE4. Who then
+   picks Floodlight in Settings keeps it: from this build on the file says under which standard look it was written. */
+static void first_look(void) {
+    g_theme = T_PSO; g_look_gen = 0; load_settings();
+    if (g_look_gen < LOOK_GEN && g_theme == T_FLOOD) g_theme = T_PSO;
+    g_look_gen = LOOK_GEN;
 }
 static void load_settings(void) {
     wchar_t p[MAX_PATH * 2], old[MAX_PATH] = L"", def_old[MAX_PATH]; char line[MAX_PATH * 4]; int have164 = 0; settings_file(p);
@@ -2484,6 +2522,7 @@ static void load_settings(void) {
         else if (!strncmp(line, "oldasked=", 9)) g_old_asked = line[9] == '1';
         else if (!strncmp(line, "stayopen=", 9)) g_stay_open = line[9] == '1';
         else if (!strncmp(line, "animations=", 11)) g_anim_pref = line[11] != '0';
+        else if (!strncmp(line, "lookgen=", 8)) g_look_gen = atoi(line + 8);      /* build 39 */
         else if (!strncmp(line, "theme=", 6)) g_theme = theme_by_id(line + 6); }      /* build 35: a look of build 34 means the one that took its place; a name it doesn't know (or no line) = the standard look */
     /* (lines it doesn't know are skipped: "askupdates=" from builds 27 to 33 is one of them since build 34) */
     fclose(f);
@@ -3700,7 +3739,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
                        line[strcspn(line, "\r\n ")] = 0; MultiByteToWideChar(CP_UTF8, 0, line + 7, -1, g_server, 128); g_from_ini = 1; }
                    fclose(f); } }
         {   wchar_t def[MAX_PATH]; wcscpy(def, g_game);
-            load_settings();                                                 /* may move g_game to the folder the player chose */
+            first_look();                                                    /* reads the settings (may move g_game to the folder the player chose); build 39: and settles the look */
             wchar_t droot[4] = { g_game[0], L':', L'\\', 0 };
             if (_wcsicmp(def, g_game) && GetFileAttributesW(droot) == INVALID_FILE_ATTRIBUTES) {      /* that drive is not there (unplugged?) */
                 wchar_t msg[900]; swprintf(msg, 900, L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place.", g_game);
@@ -3718,12 +3757,17 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
         if (g_ses) { DWORD mc = 16; WinHttpSetOption(g_ses, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &mc, sizeof mc); }   /* big files come in 6 pieces at once */
         WinHttpSetTimeouts(g_ses, 10000, 10000, 15000, 30000); }
     g_logo = load_image_mem(LOGO_PNG, sizeof LOGO_PNG);
+    g_pso_bg = load_image_mem(PSO_BG_JPG, sizeof PSO_BG_JPG); g_pso_emblem = load_image_mem(PSO_EMBLEM_PNG, sizeof PSO_EMBLEM_PNG);
+    look_pics_load();
+    g_pso_ic[0] = load_image_mem(PSO_IC_GEAR_PNG, sizeof PSO_IC_GEAR_PNG); g_pso_ic[1] = load_image_mem(PSO_IC_BACK_PNG, sizeof PSO_IC_BACK_PNG); g_pso_ic[2] = load_image_mem(PSO_IC_PLAY_PNG, sizeof PSO_IC_PLAY_PNG);
 
     HDC sdc = GetDC(NULL); g_dpi = GetDeviceCaps(sdc, LOGPIXELSY); ReleaseDC(NULL, sdc);
     {   /* the heading font travels inside the exe; if Windows won't take it, everything falls back to Segoe UI */
         DWORD n1 = 0, n2 = 0;
         HANDLE fa = AddFontMemResourceEx((void *)FONT_SG_BOLD, sizeof FONT_SG_BOLD, NULL, &n1), fb = AddFontMemResourceEx((void *)FONT_SG_MEDIUM, sizeof FONT_SG_MEDIUM, NULL, &n2);
         g_fonts_ok = fa && fb && n1 && n2;
+        {   const void *mt[4] = { FONT_MT_MEDIUM, FONT_MT_SEMI, FONT_MT_BOLD, FONT_MT_XBOLD }; DWORD ml[4] = { sizeof FONT_MT_MEDIUM, sizeof FONT_MT_SEMI, sizeof FONT_MT_BOLD, sizeof FONT_MT_XBOLD }; g_mont_ok = 1;
+            for (int i = 0; i < 4; i++) { DWORD n = 0; if (!AddFontMemResourceEx((void *)mt[i], ml[i], NULL, &n) || !n) g_mont_ok = 0; } }      /* build 39: the game's menu font, for the PSO UE4 look (Segoe UI if Windows won't take it) */
         BOOL an = TRUE; if (SystemParametersInfoW(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &an, 0)) g_sys_motion = an != 0;
         g_motion = g_sys_motion && g_anim_pref;      /* "show animations in Windows" off: no opening, nothing drifts */
     }
@@ -3731,10 +3775,10 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
 #ifdef PSO_SHOT
     {   if (argv && argc >= 2 && !wcscmp(argv[1], L"--uninstalltest")) return uninstall_selftest();      /* build 34: the uninstall rules, on throw-away folders under %TEMP% */
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--settingstest")) {  /* reads a settings file the way load_settings does (old "askupdates=" lines, the looks of build 34, unknown looks): --settingstest <folder with launcher-settings.txt> */
-            wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_game, L"(not set)"); wcscpy(g_old_game, L"(not set)"); g_old_asked = 0; g_stay_open = 0; g_anim_pref = 1; g_theme = 0;
-            load_settings();
+            wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_game, L"(not set)"); wcscpy(g_old_game, L"(not set)"); g_old_asked = 0; g_stay_open = 0; g_anim_pref = 1;
+            first_look();                                                    /* build 39: the same rule as the real start */
             wprintf(L"read: game164=[%ls] old2023=[%ls] oldasked=%d stayopen=%d animations=%d theme=%hs (%d)\n", g_game, g_old_game, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, g_theme);
-            if (argc > 3) { g_theme = theme_by_id("sayo"); save_settings(); g_theme = 0; load_settings(); wprintf(L"saved with theme=sayo and read again: theme=%hs\n", THEMES[g_theme].id); }
+            if (argc > 3) { g_theme = theme_by_id(!wcscmp(argv[3], L"flood") ? "floodlight" : "sayo"); wprintf(L"saved with theme=%hs", THEMES[g_theme].id); save_settings(); first_look(); wprintf(L" and read again: theme=%hs\n", THEMES[g_theme].id); }
             return 0;
         }
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--pick")) {          /* test of the folder rules: --pick <folder> */
@@ -3748,7 +3792,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--shot")) return shot_main(argc, argv);
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--tour")) return tour_main(hi, argc, argv);
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--bench")) return bench_main(argc, argv);
-        if (tool) { load_settings(); wcscpy(g_game, L"C:\\Users\\Player\\AppData\\Local\\UE4PSO\\Game"); g_motion = g_sys_motion && g_anim_pref; fake_world(argc, argv); }      /* --demo (its look and switches are remembered in its own folder) */
+        if (tool) { first_look(); wcscpy(g_game, L"C:\\Users\\Player\\AppData\\Local\\UE4PSO\\Game"); g_motion = g_sys_motion && g_anim_pref; fake_world(argc, argv); }      /* --demo (its look and switches are remembered in its own folder) */
     }
 #endif
     WNDCLASSW wc = {0};

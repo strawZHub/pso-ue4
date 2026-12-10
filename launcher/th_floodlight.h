@@ -497,6 +497,7 @@ static void fl_fx(HDC m, Surf *s, float fade) {
 }
 /* this look as a small sign: three lamps in the night over a red slope */
 static void fl_chip(void *G, RECT r) {
+    if (look_pic(G, r, T_FLOOD)) return;      /* build 39: a piece of this look's own picture; below, the sign of the builds before, if the picture is not there */
     float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), u = w / 28.0f; void *p = rrp(x, y, w, h, 0);
     g_fill_v(G, p, y, y + h, 0xFF191920, 0xFF050506); GdipDeletePath(p);
     for (int i = 0; i < 3; i++) { float cx = x + (7.0f + 7.0f * (float)i) * u, cy = y + 8.6f * u; g_disc(G, cx, cy, 4.8f * u, AC(0.14f, 0xBFD4FF)); g_disc(G, cx, cy, 2.7f * u, AC(0.30f, 0xDCE6FF)); g_disc(G, cx, cy, 1.4f * u, 0xFFFFFFFF); }

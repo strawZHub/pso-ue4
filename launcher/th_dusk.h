@@ -739,6 +739,7 @@ static void dk_fx(HDC m, Surf *s, float fade) {
 }
 /* this look as a small sign: the evening sky over a dark stand and its mast, the sun low behind it */
 static void dk_chip(void *G, RECT r) {
+    if (look_pic(G, r, T_DUSK)) return;      /* build 39: a piece of this look's own picture; below, the sign of the builds before, if the picture is not there */
     float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), u = w / 28.0f; void *p = rrp(x, y, w, h, 0), *b; GpPointF a = { 0, y - 1 }, z = { 0, y + h * 0.80f };
     GdipCreateLineBrush(&a, &z, 0xFF2B1247, 0xFFFF9A50, 0, &b);
     { static const float pos[4] = { 0.0f, 0.42f, 0.74f, 1.0f }; static const DWORD col[4] = { 0xFF22103C, 0xFF7A2462, 0xFFE8623E, 0xFFFFB259 }; GdipSetLinePresetBlend(b, col, pos, 4); }

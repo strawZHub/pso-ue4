@@ -722,6 +722,7 @@ static void ab_fx(HDC m, Surf *s, float fade) {
 }
 /* this look as a small sign: deep water, two shafts of light from above, the centre circle on the sea floor */
 static void ab_chip(void *G, RECT r) {
+    if (look_pic(G, r, T_ABYSS)) return;      /* build 39: a piece of this look's own picture; below, the sign of the builds before, if the picture is not there */
     float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), u = w / 28.0f; void *p = rrp(x, y, w, h, 0), *b;
     g_fill_v(G, p, y, y + h, 0xFF11708F, 0xFF021019); GdipDeletePath(p);
     for (int k = 0; k < 2; k++) { GpPointF a = { 0, y - 1 }, z = { 0, y + (k ? 22.0f : 26.0f) * u };

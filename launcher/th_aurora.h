@@ -640,6 +640,7 @@ static void au_fx(HDC m, Surf *s, float fade) {
 }
 /* this look as a small sign: a ribbon of light, green to violet, over the night, and two stars */
 static void au_chip(void *G, RECT r) {
+    if (look_pic(G, r, T_AURORA)) return;      /* build 39: a piece of this look's own picture; below, the sign of the builds before, if the picture is not there */
     float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), u = w / 28.0f; void *p = rrp(x, y, w, h, 0);
     g_fill_v(G, p, y, y + h, 0xFF050A14, 0xFF10283C); GdipDeletePath(p);
     for (int k = 0; k < 2; k++) { float o = k ? 0 : -5.0f * u, a = k ? 1.0f : 0.34f;      /* (first its rays, fainter and higher; then the ribbon) */

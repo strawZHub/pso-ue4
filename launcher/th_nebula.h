@@ -956,6 +956,7 @@ static int nb_stage(HDC m, Surf *f, const uint32_t *ui, int kind, double t) {
 }
 /* this look as a small sign: the ball with its ring in a cloud of violet */
 static void nb_chip(void *G, RECT r) {
+    if (look_pic(G, r, T_NEBULA)) return;      /* build 39: a piece of this look's own picture; below, the sign of the builds before, if the picture is not there */
     float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), u = w / 28.0f, bx = x + 14.5f * u, by = y + 14.5f * u; void *p = rrp(x, y, w, h, 0), *b, *pen;
     g_fill_v(G, p, y, y + h, 0xFF07061A, 0xFF05040C); GdipDeletePath(p);
     for (int k = 0; k < 2; k++) { float cx = x + (k ? 20.0f : 8.0f) * u, cy = y + (k ? 8.0f : 19.0f) * u, rr = (k ? 12.0f : 12.5f) * u; DWORD sur = 0; INT n = 1; GpPointF c = { cx, cy }; uint32_t col = k ? 0x3BC8E6 : 0xD04CD0;
