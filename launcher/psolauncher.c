@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 40          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 42          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif

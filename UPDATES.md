@@ -2,6 +2,26 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-14 12:22 UTC - 1.6.4 list (`PSO-FILES-164`) - version 22 - 116 entries
+
+Launcher build 42 (see the entry below); launchers on build 36 to 40 update themselves to it. This log has no entries for versions 20 and 21 (2026-12-14: the game's add-on paks became part of the one main pak, which launchers from build 40 on update in small pieces), so the lines below are every difference from version 19.
+- CHANGED `@launcher` - 1,787,392 bytes - sha256 `564d2fbd81643b3833699afa28cec63fe3dd931b461c757ffff6b77ba5b24d43`
+- CHANGED `ProSoccerOnline/Binaries/Win64/psoac.dll` - 172,032 bytes - sha256 `49bdcc67ab20db04b55c874bdaf0eedba451e776a0113caa78e7b90131d46fa6`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 5,105,126,182 bytes - sha256 `980794e709363416af9071e887ebab1449e8f804edc6b61c2c2922126cbfacbb`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_4_P.pak` - 601 bytes - sha256 `7101529bffd0c6caa2b15eca009b0714c08343751c4e6e0788f5c1df970c3572`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_5_P.pak` - 601 bytes - sha256 `48dacd4de11aa0032bd14218d9515b36696d5d63f39896b85c78e9c478b4ade1`
+
+Signed list SHA-256: `2aec4ee8e7a1313c7b80efef6265b3421b97fea3c1fc582308d28903b6b7d665`
+Signature: `717e47a3af7d7142fb30cbb627b7fa66d6bd62d13bd7c95e7e678ee64b69021868f1898506da6f4a722e41a91929779c28af48f75ec08e699a494c9a0dee1558`
+
+## 2026-12-14 12:22 UTC - version 64 - 116 entries
+
+Launcher build 42: build 40 with a living pitch in the standard "PSO UE4" look (`launcher/th_pso.h`) - the stadium is darker, the pitch's lines glow and light runs along them, Play sends a ring of light across the pitch, the bar and the panel frames are frosted glass. It stands still while the window is not in front or Animations are off. Nothing else changed (there is no build 41). Game files unchanged.
+- CHANGED `@launcher` - 1,787,392 bytes - sha256 `564d2fbd81643b3833699afa28cec63fe3dd931b461c757ffff6b77ba5b24d43`
+
+Signed list SHA-256: `14ca3f0cc1a1e4600fc7de954bf77b4227af5417905b3e77ebcb3774c9e7c2f9`
+Signature: `27ee164cb4204190464b5854375cd8e9f9f97e3d79e0a86aeb1da9d931f81562f0eac631dbf1aec6de513ba0dafe7cba79e32d59d3d81b2ed41e9613dd39f1d7`
+
 ## 2026-12-14 01:28 UTC - 1.6.4 list (`PSO-FILES-164`) - version 19 - 116 entries
 
 Launcher build 40 (see the entry below); launchers on build 36 to 39 update themselves to it. This log has no entries for versions 8 to 18 (game file updates of 2026-12-11 to 2026-12-13), so the lines below are every difference from version 7.

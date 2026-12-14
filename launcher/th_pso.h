@@ -8,7 +8,8 @@
  * The arrangement is the game's main menu: a bar across the top, a panel left and right (there: Friends List and News,
  * here: Patch Notes and Server), the middle left free for the pitch - with the logo and the name as on the title screen,
  * and Play where "Press Any Key To Start..." stands - and one row of plain white words along the bottom.
- * Nothing moves by itself in this look; what is pointed at or pressed answers, the busy sign turns, the download bar fills. */
+ * The pitch is alive (see "the live pitch" below): its lines glow, light runs along them, Play sends a ring of light out;
+ * what is pointed at or pressed answers, the busy sign turns, the download bar fills. */
 enum { PS_SIGN = 0xE8E8EA, PS_SIGN2 = 0xFFFFFF, PS_SHEET = 0x38383C, PS_FIELD = 0x262629, PS_WHITE = 0xFFFFFF, PS_INK = 0xD9D9DD, PS_DIM = 0xA6A6AE, PS_FAINT = 0x77777F,
        PS_GOOD = 0x35D07A, PS_WARN = 0xF2B01E, PS_BAD = 0xD42A2A, PS_OFFL = 0xFF5C5C, PS_ACC = 0x000080 };      /* signs and letters, pressed, sheet, field, ...; PS_ACC: the game's navy (this look's small sign) */
 static HFONT ps_f_bar, ps_f_h, ps_f_body, ps_f_small, ps_f_lbl, ps_f_val, ps_f_name, ps_f_nt, ps_f_btn, ps_f_row, ps_f_sub, ps_f_name_fb, ps_f_nt_fb, ps_f_body_fb, ps_f_small_fb;
@@ -79,9 +80,90 @@ static void ps_sign(void *G, int which, float cx, float cy, float d, uint32_t rg
     int q = (int)(d + 0.5f); img_tint(G, g_pso_ic[which], (int)(cx - d * 0.5f + 0.5f), (int)(cy - d * 0.5f + 0.5f), q, q, rgb, a);
 }
 /* a box that turns to its inverse under the mouse: dark with a light sign -> light with a dark sign (the game's picture buttons) */
+static uint32_t *ps_wall; static int ps_wall_w, ps_wall_h, ps_wall_dpi;      /* the finished stadium for the window's size */
+/* ---- the live pitch (after build 40): the stadium darker, the pitch's own white lines glow and light runs along them,
+ * the sheets are frosted glass. Found in the picture itself, once per window size: the grass (green), and on it what is
+ * clearly lighter than its surroundings (the lines, the goals). Per frame only those pixels are touched. */
+typedef struct { uint32_t i; uint16_t p1, p2, d; uint8_t g, c; } PsLit;
+static PsLit *ps_lit; static int ps_lit_n, ps_live_w, ps_live_h, ps_live_dpi; static uint32_t *ps_frost; static float ps_lit_dmax;
+static int ps_live_ok(void) { return ps_frost && ps_live_w == L.W && ps_live_h == L.H && ps_live_dpi == g_dpi; }
+static void ps_boxf(float *a, float *tmp, int W, int H, int r) {
+    float k = 1.0f / (float)(2 * r + 1);
+    if (r < 1) return;
+    for (int y = 0; y < H; y++) { float *row = a + (size_t)y * W, acc = 0; for (int x = -r; x <= r; x++) acc += row[x < 0 ? 0 : x >= W ? W - 1 : x];
+        for (int x = 0; x < W; x++) { int xo = x - r, xi = x + r + 1; tmp[x] = acc * k; acc += row[xi >= W ? W - 1 : xi] - row[xo < 0 ? 0 : xo]; }
+        memcpy(row, tmp, (size_t)W * sizeof(float)); }
+    for (int x = 0; x < W; x++) { float acc = 0; for (int y = -r; y <= r; y++) acc += a[(size_t)(y < 0 ? 0 : y >= H ? H - 1 : y) * W + x];
+        for (int y = 0; y < H; y++) { int yo = y - r, yi = y + r + 1; tmp[y] = acc * k; acc += a[(size_t)(yi >= H ? H - 1 : yi) * W + x] - a[(size_t)(yo < 0 ? 0 : yo) * W + x]; }
+        for (int y = 0; y < H; y++) a[(size_t)y * W + x] = tmp[y]; }
+}
+static void ps_blur(float *a, float *tmp, int W, int H, int r) { ps_boxf(a, tmp, W, H, r); ps_boxf(a, tmp, W, H, r); ps_boxf(a, tmp, W, H, r); }
+static int ps_live_make(Surf *s) {                                      /* s = the whole stadium as the picture gives it; leaves it darkened */
+    int W = s->W, H = s->H, n = 0, band = S(132), yb = H - band; size_t N = (size_t)W * H; float dp = (float)g_dpi / 96.0f, dmax = 1;
+    float *lum = malloc(N * 4), *pit = malloc(N * 4), *a = malloc(N * 4), *b = malloc(N * 4), *tmp = malloc((size_t)imax(W, H) * 4);
+    uint32_t *fr = realloc(ps_frost, N * 4); float pcx = (float)(L.play.left + L.play.right) * 0.5f, pcy = (float)(L.play.top + L.play.bottom) * 0.5f;
+    if (fr) ps_frost = fr;
+    ps_live_w = 0; free(ps_lit); ps_lit = NULL; ps_lit_n = 0;
+    if (!lum || !pit || !a || !b || !tmp || !fr) { free(lum); free(pit); free(a); free(b); free(tmp); return 0; }
+    for (size_t i = 0; i < N; i++) { uint32_t c = s->px[i]; float r = (float)((c >> 16) & 255), g = (float)((c >> 8) & 255), bl = (float)(c & 255);
+        lum[i] = (r + g + bl) / 765.0f; pit[i] = (g > r * 1.12f && g > bl * 1.12f) ? 1.0f : 0.0f; }
+    ps_blur(pit, tmp, W, H, (int)(15 * dp + 0.5f));
+    for (size_t i = 0; i < N; i++) pit[i] = clamp01((pit[i] - 0.55f) * 4);
+    memcpy(a, lum, N * 4); ps_blur(a, tmp, W, H, imax(2, (int)(3 * dp + 0.5f)));
+    for (size_t i = 0; i < N; i++) a[i] = clamp01((lum[i] - a[i] - 0.05f) * 9) * clamp01((pit[i] - 0.5f) * 3);
+    memcpy(lum, a, N * 4); memcpy(b, a, N * 4);                          /* lum: the lines themselves; a, b: their near and their wide glow */
+    ps_blur(a, tmp, W, H, imax(1, (int)(3.5f * dp + 0.5f))); ps_blur(b, tmp, W, H, imax(2, (int)(13 * dp + 0.5f)));
+    for (size_t i = 0; i < N; i++) { a[i] = (lum[i] + a[i] * 2.4f + b[i] * 2.0f) * 0.95f; if (a[i] * 255.0f >= 4.0f) n++; }
+    ps_lit = n ? malloc((size_t)n * sizeof(PsLit)) : NULL;
+    if (ps_lit) { PsLit *q = ps_lit;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { size_t i = (size_t)y * W + x; float gl = a[i] * 255.0f, u, v, d;
+            if (gl < 4.0f) continue;
+            u = ((float)x + 0.5f) / (float)W; v = ((float)y + 0.5f) / (float)H; d = hypotf((float)x - pcx, (float)y - pcy); if (d > dmax) dmax = d;
+            q->i = (uint32_t)i; q->g = (uint8_t)(gl > 255 ? 255 : gl); q->c = (uint8_t)(lum[i] * 128.0f);
+            q->p1 = (uint16_t)((int)((u * 1.3f + v * 0.9f) * 9.5f * 162.97f) & 1023); q->p2 = (uint16_t)((int)((u * 0.7f - v * 1.4f + 4.0f) * 7.0f * 162.97f + 212.0f) & 1023);
+            q->d = (uint16_t)(d > 65535 ? 65535 : d); q++; }
+        ps_lit_n = n; ps_lit_dmax = dmax; }
+    for (int y = 0; y < H; y++) { float v = ((float)y + 0.5f) / (float)H, t = y > yb ? (float)(y - yb) / (float)band : 0, a2 = t * t * 0.34f, vv = (v - 0.44f) / 0.34f; uint32_t *row = s->px + (size_t)y * W;
+        for (int x = 0; x < W; x++) { uint32_t c = row[x]; float uu = (((float)x + 0.5f) / (float)W - 0.56f) / 0.46f, k = 0.74f * (1.0f + 0.55f * expf(-(uu * uu + vv * vv)) * pit[(size_t)y * W + x]);
+            float r = (float)((c >> 16) & 255) * 0.40f * k, g = (float)((c >> 8) & 255) * 0.46f * k, bl = (float)(c & 255) * 0.52f * k;
+            r = r * (1 - a2) + 4 * a2; g = g * (1 - a2) + 5 * a2; bl = bl * (1 - a2) + 10 * a2;
+            row[x] = 0xFF000000u | ((uint32_t)(r > 255 ? 255 : r) << 16) | ((uint32_t)(g > 255 ? 255 : g) << 8) | (uint32_t)(bl > 255 ? 255 : bl); } }
+    for (int ch = 0; ch < 3; ch++) { int sh = ch * 8;                    /* the stadium out of focus, for the glass */
+        for (size_t i = 0; i < N; i++) a[i] = (float)((s->px[i] >> sh) & 255);
+        ps_blur(a, tmp, W, H, imax(2, (int)(13 * dp + 0.5f)));
+        for (size_t i = 0; i < N; i++) ps_frost[i] = (ch ? ps_frost[i] : 0xFF000000u) | ((uint32_t)(a[i] + 0.5f) << sh); }
+    free(lum); free(pit); free(a); free(b); free(tmp);
+    ps_live_w = W; ps_live_h = H; ps_live_dpi = g_dpi; return 1;
+}
+static void ps_glass(void *G, Surf *s, int x, int y, int w, int h) {    /* a sheet: Moon's grey with a little of the stadium behind it, out of focus */
+    if (!s || !ps_live_ok() || s->W != L.W) { g_rect(G, (float)x, (float)y, (float)w, (float)h, AC(1, PS_SHEET)); return; }
+    gflush(G);
+    for (int yy = imax(y, s->y0); yy < imin(y + h, s->y1); yy++) { uint32_t *row = s->px + (size_t)yy * s->W; const uint32_t *f = ps_frost + (size_t)yy * s->W;
+        for (int xx = imax(x, s->x0); xx < imin(x + w, s->x1); xx++) { uint32_t c = f[xx]; int r = 0x35 + (int)(((c >> 16) & 255) * 70 >> 8), g = 0x35 + (int)(((c >> 8) & 255) * 70 >> 8), b = 0x39 + (int)((c & 255) * 70 >> 8);
+            row[xx] = 0xFF000000u | ((uint32_t)(r > 255 ? 255 : r) << 16) | ((uint32_t)(g > 255 ? 255 : g) << 8) | (uint32_t)(b > 255 ? 255 : b); } }
+}
+static void ps_live_fx(Surf *s, float fade) {                           /* per frame: the glow, the light running along the lines, Play's answer */
+    static float l6[1024], l8[1024]; static int have;
+    if (!ps_lit || !ps_live_ok() || !ps_wall || ps_wall_w != L.W || ps_wall_h != L.H || s->W != L.W || fade <= 0.004f) return;
+    if (!have) { have = 1; for (int k = 0; k < 1024; k++) { float c = cosf((float)k * 6.2831853f / 1024.0f), c2 = c * c; l6[k] = c2 * c2 * c2; l8[k] = c2 * c2 * c2 * c2; } }
+    {   int o1 = (int)(g_amb_t * 102.0) & 1023, o2 = (int)(g_amb_t * 70.0) & 1023, whole = s->x0 == 0 && s->y0 == 0 && s->x1 == L.W && s->y1 == L.H;
+        float boost = 1.0f + 0.45f * av_hot[HOT_PLAY], tp = (float)(now_s() - g_pulse_t0), ring = tp * SF(1100), wd = SF(70), amp = tp >= 0 && tp < 1.4f ? 1.6f * (1.0f - tp / 1.4f) : 0;
+        float rv0 = fade * 1.6f * ps_lit_dmax, rvw = 0.25f * ps_lit_dmax + 1; const PsLit *q = ps_lit;
+        for (int n = ps_lit_n; n > 0; n--, q++) { uint32_t i = q->i, c = s->px[i]; float k, a; int gg, cc, r, g, b;
+            if ((c ^ ps_wall[i]) & 0xFFFFFF) continue;                   /* something of the launcher lies here */
+            if (!whole) { int y = (int)(i / (uint32_t)L.W), x = (int)(i - (uint32_t)y * (uint32_t)L.W); if (x < s->x0 || x >= s->x1 || y < s->y0 || y >= s->y1) continue; }
+            k = l6[(q->p1 - o1) & 1023] + 0.5f * l8[(q->p2 + o2) & 1023]; if (k > 1) k = 1;
+            a = (0.42f + 0.58f * k) * boost;
+            if (amp > 0) { float dd = ((float)q->d - ring) / wd; if (dd > -2.6f && dd < 2.6f) a += amp * expf(-dd * dd); }
+            if (fade < 1.0f) a *= clamp01((rv0 - (float)q->d) / rvw);    /* after the opening the light spreads from Play outwards */
+            gg = (int)((float)q->g * a); cc = (int)((float)q->c * a);
+            r = (int)((c >> 16) & 255) + (gg * 141 >> 8) + cc; g = (int)((c >> 8) & 255) + gg + cc; b = (int)(c & 255) + (gg * 184 >> 8) + cc;
+            s->px[i] = 0xFF000000u | ((uint32_t)(r > 255 ? 255 : r) << 16) | ((uint32_t)(g > 255 ? 255 : g) << 8) | (uint32_t)(b > 255 ? 255 : b); } }
+}
 static uint32_t ps_cell(void *G, RECT r, int id, int en, uint32_t rest) {
     float hot = en ? av_hot[id] : 0, dn = en ? av_dn[id] : 0, x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top);
-    g_rect(G, x, y, w, h, AC(1, rgb_mix(rgb_mix(rest, PS_SIGN, hot), PS_SIGN2, dn)));
+    if (rest != PS_SHEET) g_rect(G, x, y, w, h, AC(1, rgb_mix(rgb_mix(rest, PS_SIGN, hot), PS_SIGN2, dn)));
+    else if (hot > 0.004f || dn > 0.004f) g_rect(G, x, y, w, h, AC(clamp01(hot * 4 + dn * 4), rgb_mix(rgb_mix(rest, PS_SIGN, hot), PS_SIGN2, dn)));      /* (at rest the glass of the bar shows) */
     return rgb_mix(PS_SIGN, PS_SHEET, ps_flip(hot));
 }
 static void ps_button(HDC m, void *G, RECT b, const wchar_t *label, int en, int id, int kind) {      /* kind 1 = it deletes: red under the mouse; 2 = it stands on a sheet: the field's colour */
@@ -94,16 +176,15 @@ static void ps_button(HDC m, void *G, RECT b, const wchar_t *label, int en, int 
 }
 /* a panel as the game's menu has them: the sheet, its heading in the middle of the top, the darker field inside */
 static RECT ps_inner(RECT r) { RECT q = { r.left + S(8), r.top + S(42), r.right - S(8), r.bottom - S(8) }; return q; }
-static void ps_panel(void *G, RECT r) {
+static void ps_panel(void *G, Surf *s, RECT r) {
     RECT q = ps_inner(r);
-    g_rect(G, (float)r.left, (float)r.top, (float)(r.right - r.left), (float)(r.bottom - r.top), AC(1, PS_SHEET));
+    ps_glass(G, s, r.left, r.top, r.right - r.left, r.bottom - r.top);
     g_rect(G, (float)q.left, (float)q.top, (float)(q.right - q.left), (float)(q.bottom - q.top), AC(1, PS_FIELD));
 }
 
 /* ---- what never changes at this size: the stadium, and on it the bar, the logo and the name, the game's line bottom right
  * (the two panels are as tall as what they say, so they are drawn with their contents) */
 #define PS_EVENING 0.44f
-static uint32_t *ps_wall; static int ps_wall_w, ps_wall_h, ps_wall_dpi;      /* the finished stadium for the window's size */
 static void ps_bg_ready(void) {                                         /* the stadium, unpacked once: left as a JPEG it would be unpacked again for every new window size */
     static int done; void *bmp = NULL, *g2 = NULL; UINT w = 0, h = 0;
     if (done || !g_pso_bg) return;
@@ -116,18 +197,19 @@ static void ps_backdrop(HDC m, void *G, Surf *s, int phase) {
     if (!phase) {
         int whole = s->x0 == 0 && s->y0 == 0 && s->x1 == L.W && s->y1 == L.H && s->W == L.W;
         if (whole && ps_wall && ps_wall_w == L.W && ps_wall_h == L.H && ps_wall_dpi == g_dpi) { gflush(G); memcpy(s->px, ps_wall, (size_t)L.W * L.H * 4); return; }
+        if (!whole && s->W == L.W && ps_wall && ps_wall_w == L.W && ps_wall_h == L.H && ps_wall_dpi == g_dpi) { gflush(G); for (int yy = s->y0; yy < s->y1; yy++) memcpy(s->px + (size_t)yy * s->W + s->x0, ps_wall + (size_t)yy * s->W + s->x0, (size_t)(s->x1 - s->x0) * 4); return; }
         ps_bg_ready();
         if (g_pso_bg) { GdipSetInterpolationMode(G, 6); draw_img(G, g_pso_bg, -1, -1, L.W + 2, L.H + 2); GdipSetInterpolationMode(G, 7); }      /* (the quicker of the two good ways to make a picture smaller: a third less time, no difference to the eye) */
         else g_rect(G, 0, 0, (float)L.W, (float)L.H, AC(1, 0x1F6B2A));
         gflush(G);
-        {   int band = S(132), y0 = L.H - band;                          /* evening: the whole picture darker, the lowest rows more (white words stand there) */
+        if (!(whole && g_pso_bg && ps_live_make(s))) {   int band = S(132), y0 = L.H - band;                          /* (without the live pitch) evening: the whole picture darker, the lowest rows more (white words stand there) */
             for (int yy = s->y0; yy < s->y1; yy++) { float t = yy > y0 ? (float)(yy - y0) / (float)band : 0, a = PS_EVENING + t * t * 0.30f; uint32_t *row = s->px + (size_t)yy * s->W;
                 int ka = (int)(a * 256.0f + 0.5f), ik = 256 - ka;
                 for (int xx = s->x0; xx < s->x1; xx++) { uint32_t c = row[xx]; row[xx] = 0xFF000000u | ((((c >> 16) & 255) * ik + 0x04 * ka) >> 8 << 16) | ((((c >> 8) & 255) * ik + 0x05 * ka) >> 8 << 8) | (((c & 255) * ik + 0x0A * ka) >> 8); } } }
         if (whole) { uint32_t *keep = realloc(ps_wall, (size_t)L.W * L.H * 4); if (keep) { ps_wall = keep; ps_wall_w = L.W; ps_wall_h = L.H; ps_wall_dpi = g_dpi; memcpy(ps_wall, s->px, (size_t)L.W * L.H * 4); } }
         return;
     }
-    g_rect(G, (float)L.M, (float)S(14), (float)(L.W - 2 * L.M), (float)S(36), AC(1, PS_SHEET));      /* the bar */
+    ps_glass(G, s, L.M, S(14), L.W - 2 * L.M, S(36));      /* the bar */
     {   float cx = (float)(L.hero.left + L.hero.right) * 0.5f;
         if (g_pso_emblem) img_alpha(G, g_pso_emblem, ps_em_x, ps_em_y, ps_em_w, ps_em_h, 1.0f);
         type_line(G, ps_semi, 600, 0, ps_t_px, L"Pro Soccer Online", 0, cx, (float)ps_t_cy, 1, 0xFFFFFFFF, 0xFFFFFFFF);
@@ -274,14 +356,14 @@ static int ps_notes_h(HDC m, const NoteStyle *ns, int x, int w, int lat) {
 static void ps_notes(HDC m, void *G, Surf *s, const View *v) {
     RECT n = L.notes, b = L.ntext, in; int bw = b.right - b.left, full = b.bottom - b.top, want, lat = 1;
     NoteStyle ns = { ps_f_nt, ps_f_body, CR(PS_SIGN), CR(PS_INK), S(12), S(7), S(10), S(16), ps_note_tick };
-    if (full < S(30) || bw < S(80)) { ps_panel(G, n); ps_head(m, G, n, L"Patch Notes"); return; }
+    if (full < S(30) || bw < S(80)) { ps_panel(G, s, n); ps_head(m, G, n, L"Patch Notes"); return; }
     if (v->empty) want = v->loading ? S(92) : S(72);
     else { EnterCriticalSection(&g_cs); lat = ps_latin(g_notes); LeaveCriticalSection(&g_cs);
         if (!lat) { ns.title = ps_f_nt_fb; ns.body = ps_f_body_fb; }
         gflush(G); want = ps_notes_h(m, &ns, b.left, bw, lat) + S(2); }
     if (want > full) want = full; if (want < S(40)) want = S(40);
     b.bottom = b.top + want; n.bottom = b.bottom + (L.notes.bottom - L.ntext.bottom);
-    ps_panel(G, n); in = ps_inner(n); ps_head(m, G, n, L"Patch Notes");
+    ps_panel(G, s, n); in = ps_inner(n); ps_head(m, G, n, L"Patch Notes");
     if (v->ver) { wchar_t t[40]; swprintf(t, 40, L"v%d", v->ver); text(m, ps_f_small, CR(PS_DIM), n.left, n.top, n.right - n.left - S(14), S(42), t, DT_RIGHT | DT_VCENTER | DT_SINGLELINE); }
     if (v->empty) {                                                      /* nothing to read: say so, or - while the server hasn't answered yet - show where the text will be */
         if (v->loading) { static const int wd[4] = { 46, 82, 66, 74 }; for (int i = 0; i < 4; i++) g_rect(G, (float)b.left, (float)(b.top + S(4) + i * S(24)), (float)bw * (float)wd[i] / 100.0f, i ? SF(9) : SF(13), AC(1, i ? 0x303033 : PS_SHEET)); }
@@ -305,7 +387,7 @@ static void ps_server(HDC m, void *G, Surf *s, const View *v) {
     ban = colh >= fixed + ban_h + 3 * lh ? banner_px(iw, ban_h) : NULL; if (!ban) ban_h = 0;
     room = (colh - fixed - ban_h) / lh; lines = need < room ? need : room; if (lines < 1) lines = 1;
     p.bottom = imin(L.server.bottom, p.top + fixed + ban_h + lines * lh);
-    ps_panel(G, p); ps_head(m, G, p, L"Server"); in = ps_inner(p); y = in.top;
+    ps_panel(G, s, p); ps_head(m, G, p, L"Server"); in = ps_inner(p); y = in.top;
     if (ban) { gflush(G); for (int yy = imax(in.top, s->y0); yy < imin(in.top + ban_h, s->y1); yy++) for (int xx = imax(in.left, s->x0); xx < imin(in.left + iw, s->x1); xx++) s->px[(size_t)yy * s->W + xx] = 0xFF000000u | (ban[(size_t)(yy - in.top) * iw + (xx - in.left)] & 0xFFFFFF);
         y += ban_h; }
     y += S(12);
@@ -377,7 +459,8 @@ static void ps_settings(HDC m, void *G, Surf *s) {
 
 /* ---- per frame: only what has to move - the download bar fills, the busy sign turns */
 static void ps_fx(HDC m, Surf *s, float fade) {
-    void *G = NULL; (void)fade;
+    void *G = NULL;
+    ps_live_fx(s, fade);
     if (!g_fx_dyn) return;
     if (ps_bar_on && av_prog > 0.0005f) { int fw = (int)((float)(ps_bar.right - ps_bar.left) * av_prog + 0.5f); if (fw < 1) fw = 1;
         sf_fill(s, ps_bar.left, ps_bar.top, fw, ps_bar.bottom - ps_bar.top, PS_SIGN, 1.0f); }
@@ -393,4 +476,4 @@ static void ps_chip(void *G, RECT r) {
     g_rect(G, (float)r.left, (float)r.top, (float)w, (float)h, AC(1, PS_ACC));
     EnterCriticalSection(&g_imgcs); if (g_logo) GdipDrawImageRectRectI(G, g_logo, r.left + (w - d) / 2, r.top + (h - d) / 2, d, d, 0, 0, 128, 128, 2, NULL, NULL, NULL); LeaveCriticalSection(&g_imgcs);
 }
-static const Skin SK_PSO = { ps_fonts, ps_layout, ps_backdrop, ps_paint, ps_settings, ps_fx, ps_chip, 0.0f, 0 };
+static const Skin SK_PSO = { ps_fonts, ps_layout, ps_backdrop, ps_paint, ps_settings, ps_fx, ps_chip, 30.0f, 0 };
