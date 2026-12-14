@@ -13,16 +13,17 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 39 (current)
+## Launcher - build 40 (current)
 
 ```
-SHA256:  14c0fd85bff32e0d0a8158497669794ebd899a98952e1395c8f24989f23aa73e
-file:    PSOLauncher.exe  (1,755,136 bytes)
+SHA256:  5307a6d81a32bc9f7d5b6ffb9a4492dcc48f4997a86eb2a113827f87f19427e9
+file:    PSOLauncher.exe  (1,773,056 bytes)
 built from: launcher/ at this commit + the launcher's pictures (art.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 39 (build 37 with a seventh look, "PSO UE4", in the style of the game's own menus - `launcher/th_pso.h`; it is the standard look, and the look icons in Settings are small pictures) trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 40 (build 39 that finds out by itself why it can't reach the server, gets around a broken DNS, and can update one big game pak in small pieces; see README, "What the launcher does") trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 39 (previous: build 37 with a seventh look, "PSO UE4", in the style of the game's own menus - `launcher/th_pso.h`; it is the standard look, and the look icons in Settings are small pictures): `14c0fd85bff32e0d0a8158497669794ebd899a98952e1395c8f24989f23aa73e`, 1,755,136 bytes (same key).
 Build 37 (previous: build 36 with six looks to pick from in Settings: Floodlight, Aurora, Dusk, Abyss, Nebula, Sayo; the looks are drawn by `launcher/ui_kit.h` and `launcher/th_*.h`): `944389f60bbef40ea682cfa111c8453a60cdbc651b1bc436511760e9edbc31f5`, 1,164,288 bytes (same key).
 Build 36 (previous: installs Pro Soccer Online 1.6.4 into its own folder from a second signed list, then offers to delete the old 2023 version): `a8bbf638d5e40e38b39f446004e9c3583f290daf6e2d4cc1dfc251609e1c4c30`, 821,248 bytes (same key).
 Build 34 (previous: old layout back, theme picker, Uninstall button): `c8488ac0ab8e4b88ed8682c723281620d3be69c109ea04901203d030d68e4ad8`, 815,616 bytes (same key).

@@ -54,7 +54,8 @@ def main():
     if v164: sys.argv.remove("--164")
     route, head, sigf = ("manifest4", "PSO-FILES-164", "sig4") if v164 else ("manifest3", "PSO-FILES-1", "sig3")
     ctx = ssl.create_default_context()                       # the certificate is checked, like the launcher does
-    man = json.loads(urllib.request.urlopen(f"https://{SERVER}/launcher/{route}", context=ctx, timeout=30).read())
+    req = urllib.request.Request(f"https://{SERVER}/launcher/{route}", headers={"User-Agent": "pso-verify-file-list/1"})   # Cloudflare in front of the server refuses Python's own name
+    man = json.loads(urllib.request.urlopen(req, context=ctx, timeout=30).read())
     files = sorted(man["files"], key=lambda f: f["p"])
     text = head + "\n" + "".join(f"{f['p']}\t{f['s']}\t{f['h2']}\n" for f in files)
     if man.get("self"):

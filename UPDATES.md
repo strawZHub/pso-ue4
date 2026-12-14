@@ -2,6 +2,26 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-14 01:28 UTC - 1.6.4 list (`PSO-FILES-164`) - version 19 - 116 entries
+
+Launcher build 40 (see the entry below); launchers on build 36 to 39 update themselves to it. This log has no entries for versions 8 to 18 (game file updates of 2026-12-11 to 2026-12-13), so the lines below are every difference from version 7.
+- CHANGED `@launcher` - 1,773,056 bytes - sha256 `5307a6d81a32bc9f7d5b6ffb9a4492dcc48f4997a86eb2a113827f87f19427e9`
+- CHANGED `ProSoccerOnline/Binaries/Win64/ProSoccerOnline-Win64-Shipping.exe` - 75,653,120 bytes - sha256 `8a25dbc4e9328b442ea44826be618b476fd7e5a1c8cb5301cabdd5357645e10e`
+- ADDED `ProSoccerOnline/Binaries/Win64/psoac.dll` - 172,032 bytes - sha256 `34d0ef8080c639fe44c34a925e7e3d78c6e62ba2c7dd5d1f46a72a16321cba43`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_4_P.pak` - 630,514,879 bytes - sha256 `04dd67581dbc9773c044198a31a874b293a1155150217b646aeb71d1daa29133`
+- ADDED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_5_P.pak` - 4,363,055 bytes - sha256 `4b9269915a08557eef2a669b7fb8a6c56721d2fd1f66cf6c77e745a241a03b17`
+
+Signed list SHA-256: `a650a09392e87748652097f3036e10a9427a86ba729c734c61b75361a367445e`
+Signature: `80015b31ba68fef3b2d7e8c23108c51405d0cbe4ca392680e2da6bfc45d2c10f9182672d60893d52b3ed674327ace6b40e91be8c1a0fc536162340de5f208862`
+
+## 2026-12-14 01:28 UTC - version 63 - 116 entries
+
+Launcher build 40: (1) when the launcher can't reach the server it finds out why by itself and says so (antivirus or firewall, no internet, or the server answering with an error) instead of a plain "check your internet connection"; (2) when Windows can't look the server's name up (a broken DNS), it asks 1.1.1.1 (then 8.8.8.8) over HTTPS for the address and connects with that - the server's name and certificate are still checked; (3) in that case it offers, with a Yes/No question and Windows' own permission prompt, to set the PC's DNS to 1.1.1.1 so the game can connect too; (4) it can update one big game pak in small pieces and then removes the old add-on paks the signed list no longer names (not used by a list yet). Game files unchanged.
+- CHANGED `@launcher` - 1,773,056 bytes - sha256 `5307a6d81a32bc9f7d5b6ffb9a4492dcc48f4997a86eb2a113827f87f19427e9`
+
+Signed list SHA-256: `0fd27e2f86ed3df4fbb8084e5258061e74413de3653ac231881c72472d5205f1`
+Signature: `2785bfb29ffdb68be5c1229fd40dc84995c00146d51f3a7ee7f104dcb64f7e563b6c39636b897e40ca45d37ff734082be9f9d7436bb33db7a2d6451a066ca800`
+
 ## 2026-12-10 23:30 UTC - 1.6.4 list (`PSO-FILES-164`) - version 7 - 114 entries
 
 Launcher build 39 (the "PSO UE4" look, see the entry below); launchers on build 36 and 37 update themselves to it. This log has no entries for versions 4 to 6 (game file updates of 2026-12-09 and 2026-12-10), so the lines below are every difference from version 3, the last one logged here. In version 7 itself only `@launcher` changed.

@@ -39,8 +39,11 @@
  * old folder and the 1.6.4 game would load them. The 2023 folder ("gamedir=" stays in the settings for older launchers) is
  * offered for deletion once 1.6.4 is installed, or when the disk is too full for 1.6.4; "No" is remembered (oldasked=1).
  * Build 37 (2026-12-08): build 35's looks (Floodlight, Aurora, Dusk, Abyss, Nebula, Sayo on the new engine) on top of
- * build 36 (Pro Soccer Online 1.6.4 in its own folder, its own signed list). Nothing else changed. */
-#define PSO_BUILD 39          /* launcher build number (the self-update compares it) */
+ * build 36 (Pro Soccer Online 1.6.4 in its own folder, its own signed list). Nothing else changed.
+ * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
+ * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
+ * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
+#define PSO_BUILD 40          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -120,6 +123,18 @@ static void set_status(int st, const wchar_t *fmt, ...) {
 static HINTERNET g_ses; static int g_from_ini;
 static volatile DWORD g_net_err;                 /* last connection error (ERROR_WINHTTP_SECURE_FAILURE etc.) */
 static int tls_error(DWORD e) { return e == 12175 /* SECURE_FAILURE */ || e == 12037 || e == 12038 || e == 12044 || e == 12045 || e == 12169 || e == 12179 || e == 12157; }
+/* build 40: when Windows can't look a server name up (a provider's broken DNS), the address comes from a DNS-over-HTTPS lookup instead.
+   The name is still sent and its certificate is still checked by Windows - only the lookup is replaced. */
+static int g_dnsfix;                                           /* 1 = connect to the looked-up addresses below */
+static struct { wchar_t host[128], ip[48]; } g_dns[4];
+static int doh_lookup(const wchar_t *host, wchar_t *ip);
+static void dns_fix(HINTERNET r, const wchar_t *host) {
+    if (!g_dnsfix) return;
+    int i; for (i = 0; i < 4 && g_dns[i].host[0]; i++) if (!_wcsicmp(g_dns[i].host, host)) break;
+    if (i == 4) return;
+    if (!g_dns[i].host[0]) { wchar_t ip[48]; doh_lookup(host, ip); lstrcpynW(g_dns[i].ip, ip, 48); lstrcpynW(g_dns[i].host, host, 128); }
+    if (g_dns[i].ip[0]) WinHttpSetOption(r, 165 /* WINHTTP_OPTION_RESOLUTION_HOSTNAME */, g_dns[i].ip, (DWORD)((wcslen(g_dns[i].ip) + 1) * sizeof(wchar_t)));
+}
 static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG range_to);
 static HINTERNET open_req(const wchar_t *path, LONGLONG range_from) { return open_req_r(path, range_from, -1); }
 static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG range_to) {   /* range_to: last byte wanted, -1 = to the end */
@@ -127,6 +142,7 @@ static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG r
     if (!c) { g_net_err = GetLastError(); return NULL; }
     HINTERNET r = WinHttpOpenRequest(c, L"GET", path, NULL, NULL, NULL, PSO_SECURE);
     if (!r) { g_net_err = GetLastError(); WinHttpCloseHandle(c); return NULL; }
+    dns_fix(r, g_server);
     wchar_t hdr[64] = L"";
     if (range_to >= 0) swprintf(hdr, 64, L"Range: bytes=%lld-%lld", range_from, range_to);
     else if (range_from > 0) swprintf(hdr, 64, L"Range: bytes=%lld-", range_from);
@@ -136,9 +152,14 @@ static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG r
     return r;   /* connection handle is closed together with the session; fine for this program */
 }
 static HINTERNET open_req_host(const wchar_t *host, const wchar_t *path, LONGLONG range_from, LONGLONG range_to) {
-    HINTERNET c = WinHttpConnect(g_ses, host, 443, 0); if (!c) return NULL;
-    HINTERNET r = WinHttpOpenRequest(c, L"GET", path, NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    int port = 443; DWORD sec = WINHTTP_FLAG_SECURE;
+#ifdef PSO_SHOT
+    if (!wcscmp(host, L"127.0.0.1")) { port = 8765; sec = 0; }        /* build 40 test build only: --pctest's stand-in for Cloudflare */
+#endif
+    HINTERNET c = WinHttpConnect(g_ses, host, (INTERNET_PORT)port, 0); if (!c) return NULL;
+    HINTERNET r = WinHttpOpenRequest(c, L"GET", path, NULL, NULL, NULL, sec);
     if (!r) { WinHttpCloseHandle(c); return NULL; }
+    dns_fix(r, host);
     wchar_t hdr[64]; swprintf(hdr, 64, L"Range: bytes=%lld-%lld", range_from, range_to);
     if (!WinHttpSendRequest(r, hdr, (DWORD)-1L, NULL, 0, 0, 0) || !WinHttpReceiveResponse(r, NULL)) { WinHttpCloseHandle(r); WinHttpCloseHandle(c); return NULL; }
     return r;
@@ -147,6 +168,46 @@ static DWORD status_code(HINTERNET r) {
     DWORD code = 0, sz = sizeof code;
     WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &sz, NULL);
     return code;
+}
+/* one question to a DNS-over-HTTPS service (reached by its address, so it needs no DNS itself); 1 = it answered */
+static int doh_ask(const wchar_t *srv, const wchar_t *path, char *out, int cap) {
+    int n = 0;
+    HINTERNET c = WinHttpConnect(g_ses, srv, 443, 0); if (!c) return 0;
+    HINTERNET r = WinHttpOpenRequest(c, L"GET", path, NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    if (r) {
+        WinHttpSetTimeouts(r, 4000, 4000, 5000, 5000);
+        if (WinHttpSendRequest(r, L"Accept: application/dns-json", (DWORD)-1L, NULL, 0, 0, 0) && WinHttpReceiveResponse(r, NULL) && status_code(r) == 200) {
+            DWORD got = 0;
+            while (n < cap - 1 && WinHttpReadData(r, out + n, (DWORD)(cap - 1 - n), &got) && got) n += (int)got;
+        }
+        WinHttpCloseHandle(r);
+    }
+    WinHttpCloseHandle(c);
+    out[n] = 0;
+    return n > 0;
+}
+/* host -> its IPv4 address in ip[48] ("" = none) from 1.1.1.1, then 8.8.8.8; returns 1 when a lookup service answered at all */
+static int doh_lookup(const wchar_t *host, wchar_t *ip) {
+    static const wchar_t *srv[2] = { L"1.1.1.1", L"8.8.8.8" }, *ask[2] = { L"/dns-query?name=%ls&type=A", L"/resolve?name=%ls&type=A" };
+    int reached = 0, letters = 0; ip[0] = 0;
+    for (const wchar_t *p = host; *p; p++) {                     /* plain names only (not "127.0.0.1:8768") */
+        if (*p > 127 || !(isalnum(*p) || *p == L'.' || *p == L'-')) return 0;
+        if (isalpha(*p)) letters = 1;
+    }
+    if (!letters || wcslen(host) > 120) return 0;
+    for (int k = 0; k < 2 && !ip[0]; k++) {
+        wchar_t path[256]; char b[4096];
+        swprintf(path, 256, ask[k], host);
+        if (!doh_ask(srv[k], path, b, sizeof b)) continue;
+        reached = 1;
+        for (char *p = b; (p = strstr(p, "\"data\"")) != NULL; ) {
+            unsigned a, c, d, e; int used = 0;
+            p += 6; while (*p == ':' || *p == ' ' || *p == '"') p++;
+            if (sscanf(p, "%u.%u.%u.%u%n", &a, &c, &d, &e, &used) == 4 && p[used] == '"' && a && a != 127 && a < 224 && c < 256 && d < 256 && e < 256) {
+                swprintf(ip, 48, L"%u.%u.%u.%u", a, c, d, e); break; }
+        }
+    }
+    return reached;
 }
 /* whole response into a malloc'd, NUL-terminated buffer */
 static char *http_get(const wchar_t *path, DWORD *code) {
@@ -204,7 +265,7 @@ static wchar_t *json_wstr(const char *s, const char *key) {
 }
 
 /* ------------------------------------------------------------ files */
-typedef struct { char p[400]; LONGLONG s; char h[41], h2[65]; int need, cdn; } FileEnt;   /* h: SHA-1 (only names the file on Cloudflare), h2: SHA-256 (what is checked); cdn: also on the server's Cloudflare storage */
+typedef struct { char p[400]; LONGLONG s; char h[41], h2[65]; int need, cdn, pc, pn; unsigned char *pw, *pmap, pid[16]; } FileEnt;   /* build 40: pc = has a piece list; pw = its hashes, pmap = pieces already in the .part, pn pieces */   /* h: SHA-1 (only names the file on Cloudflare), h2: SHA-256 (what is checked); cdn: also on the server's Cloudflare storage */
 static wchar_t g_cdn[128];              /* e.g. files.pso-ue4.com (from the manifest), empty = none */
 static volatile int g_cdn_bad;          /* Cloudflare failed in this run: only the server from then on (small files) */
 static volatile LONG g_cdn_nofail;      /* Cloudflare connections that failed in a row */
@@ -216,6 +277,7 @@ static HANDLE g_selfupd_evt;                     /* build 28: set when a signed 
 
 typedef struct { char p[400]; LONGLONG s; LONGLONG mt; char h[65]; } CacheEnt;   /* h = SHA-256 */
 static CacheEnt *g_cache; static int g_ncache;
+static void pc_free(FileEnt *e) { free(e->pw); free(e->pmap); e->pw = NULL; e->pmap = NULL; e->pn = 0; }
 
 static void path_of(const char *rel, wchar_t *out) {
     wchar_t w[400]; MultiByteToWideChar(CP_UTF8, 0, rel, -1, w, 400);
@@ -330,6 +392,7 @@ static int parse_manifest(const char *js) {
     g_signed = 0;
     g_cdn[0] = 0;
     { const char *c = strstr(js, "\"cdn\": \""); if (c) { c += 8; int k = 0; while (*c && *c != '"' && k < 120 && (isalnum((unsigned char)*c) || *c == '.' || *c == '-')) g_cdn[k++] = (wchar_t)*c++; g_cdn[k] = 0; if (*c != '"') g_cdn[0] = 0; } }
+    for (int i = 0; i < g_nfiles; i++) pc_free(&g_files[i]);
     int cap = 256; g_nfiles = 0;
     free(g_files); g_files = calloc(cap, sizeof(FileEnt));
     const char *p = js;
@@ -350,6 +413,7 @@ static int parse_manifest(const char *js) {
         if (!h2 || (nx && h2 > nx) || !is_hex(h2 + 7, 64)) return 0;   /* build 26: SHA-256 required */
         memcpy(e->h2, h2 + 7, 64); e->h2[64] = 0;
         { const char *cm = strstr(p, "\"c\": 1"); e->cdn = cm && (!nx || cm < nx); }
+        { const char *pm = strstr(p, "\"pc\": 1"); e->pc = pm && (!nx || pm < nx); }       /* build 40: a piece list on Cloudflare */
         g_nfiles++;
     }
     if (g_nfiles <= 0) return 0;
@@ -369,6 +433,7 @@ static int parse_manifest(const char *js) {
     return 1;
 }
 
+static LONGLONG pc_plan(FileEnt *e);
 /* mark which files must be downloaded; returns bytes needed */
 static LONGLONG check_files(void) {
     LONGLONG need = 0;
@@ -385,7 +450,8 @@ static LONGLONG check_files(void) {
             if (known) e->need = strcmp(known, e->h2) != 0;
             else if (sha256_file(fp, h, 1)) e->need = strcmp(h, e->h2) != 0;
         }
-        if (e->need) need += e->s;
+        if (e->need) { LONGLONG m = pc_plan(e); need += m >= 0 ? m : e->s; }      /* build 40: only what this PC doesn't have yet */
+        else pc_free(e);
     }
     return need;
 }
@@ -486,6 +552,188 @@ static int download_parallel(FileEnt *e, const wchar_t *url, const wchar_t *part
     return 1;
 }
 
+/* ---- build 40: ONE game pak, updates are small downloads (owner 2026-12-13: "like the original game, 1 pak and updates are
+ * small downloads"). A file with "pc": 1 in the signed list has a piece list on Cloudflare, "<sha1>.pc": for every 1 MiB of
+ * the file the first 16 bytes of that MiB's SHA-256. Pieces this PC already has - in the old copy of the file or in any
+ * other .pak next to it (the old add-on paks) - are copied from the disk; only the rest is downloaded. The whole-file SHA-256
+ * from the signed list still decides at the end: a wrong piece list can only cost a normal download, never a wrong file.
+ * Where it is is kept in "<file>.part.pcmap" (which piece list, then one byte a piece), so closing the launcher loses nothing. */
+#define PC_M (1LL << 20)
+typedef struct { unsigned char h[16]; int i; } PcKey;
+static int pck_cmp(const void *a, const void *b) { int c = memcmp(((const PcKey *)a)->h, ((const PcKey *)b)->h, 16); return c ? c : ((const PcKey *)a)->i - ((const PcKey *)b)->i; }
+static LONGLONG pc_len(const FileEnt *e, int i) { LONGLONG r = e->s - (LONGLONG)i * PC_M; return r < PC_M ? r : PC_M; }
+static LONGLONG pc_missing(const FileEnt *e) { LONGLONG m = 0; for (int i = 0; i < e->pn; i++) if (!e->pmap[i]) m += pc_len(e, i); return m; }
+static void pc_paths(const FileEnt *e, wchar_t *fp, wchar_t *part, wchar_t *mp) {
+    path_of(e->p, fp); swprintf(part, MAX_PATH * 2, L"%ls.part", fp); swprintf(mp, MAX_PATH * 2 + 8, L"%ls.pcmap", part);
+}
+static void pc_save(const FileEnt *e, const wchar_t *mp) {
+    FILE *f = _wfopen(mp, L"wb"); if (!f) return;
+    fwrite(e->pid, 1, 16, f); fwrite(e->pmap, 1, (size_t)e->pn, f); fclose(f);
+}
+static void pc_drop(FileEnt *e) {                           /* back to the normal download (nothing of the pieces is kept) */
+    wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8]; pc_paths(e, fp, part, mp);
+    DeleteFileW(mp); DeleteFileW(part); pc_free(e);
+}
+/* the bytes still to download, or -1 = the normal download (no piece list, a normal download is under way, or most of it is new) */
+static LONGLONG pc_plan(FileEnt *e) {
+    pc_free(e);
+    if (!e->pc || !g_signed || !g_cdn[0] || e->s <= 0) return -1;
+    wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8], prog[MAX_PATH * 2 + 8], dir[MAX_PATH * 2], pat[MAX_PATH * 2 + 8];
+    pc_paths(e, fp, part, mp); swprintf(prog, MAX_PATH * 2 + 8, L"%ls.prog", part);
+    if (GetFileAttributesW(prog) != INVALID_FILE_ATTRIBUTES) return -1;              /* a 6-piece download is half done: let it finish */
+    wcscpy(dir, fp); { wchar_t *sl = wcsrchr(dir, L'\\'); if (!sl) return -1; *sl = 0; }
+    /* what this PC has to copy from: the old copy of the file, then the other .pak files in its folder */
+    wchar_t (*src)[MAX_PATH * 2] = malloc(64 * sizeof *src); int ns = 0; LONGLONG tot = 0, sz, mt;
+    if (!src) return -1;
+    if (file_info(fp, &sz, &mt)) { wcscpy(src[ns++], fp); tot += sz; }
+    { WIN32_FIND_DATAW fd; swprintf(pat, MAX_PATH * 2 + 8, L"%ls\\*.pak", dir); HANDLE h = FindFirstFileW(pat, &fd);
+      if (h != INVALID_HANDLE_VALUE) { do { size_t l = wcslen(fd.cFileName);
+            if (ns >= 64 || l < 5 || _wcsicmp(fd.cFileName + l - 4, L".pak") || (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            swprintf(src[ns], MAX_PATH * 2, L"%ls\\%ls", dir, fd.cFileName);
+            if (!_wcsicmp(src[ns], fp)) continue;
+            tot += ((LONGLONG)fd.nFileSizeHigh << 32) | fd.nFileSizeLow; ns++; } while (FindNextFileW(h, &fd)); FindClose(h); } }
+    if (!ns) { free(src); return -1; }                                               /* a first install: the normal download, 6 at once */
+    int n = (int)((e->s + PC_M - 1) / PC_M); size_t wn = (size_t)n * 16, got = 0;
+    unsigned char *w = malloc(wn), d[32]; wchar_t cu[64]; swprintf(cu, 64, L"/%hs.pc", e->h);
+    HINTERNET r = w ? open_req_host(g_cdn, cu, 0, (LONGLONG)wn - 1) : NULL;
+    if (r && (status_code(r) == 206 || status_code(r) == 200)) { DWORD k; while (got < wn && WinHttpReadData(r, w + got, (DWORD)(wn - got), &k) && k) got += k; }
+    if (r) WinHttpCloseHandle(r);
+    if (got != wn) { llog("%s: no piece list (%d of %d bytes)", e->p, (int)got, (int)wn); free(w); free(src); return -1; }
+    sha256_buf(w, wn, d);
+    e->pw = w; e->pn = n; memcpy(e->pid, d, 16); e->pmap = calloc((size_t)n, 1);
+    if (!e->pmap) { free(src); pc_free(e); return -1; }
+    FILE *f = _wfopen(mp, L"rb");                                                    /* from last time? */
+    if (f) { unsigned char id[16]; LONGLONG have;
+        int ok = fread(id, 1, 16, f) == 16 && !memcmp(id, e->pid, 16) && fread(e->pmap, 1, (size_t)n, f) == (size_t)n && file_info(part, &have, &mt) && have == e->s;
+        fclose(f);
+        if (ok) { free(src); LONGLONG m = pc_missing(e); llog("%s: piece update goes on, %lld MB to download", e->p, m >> 20); return m; }
+        memset(e->pmap, 0, (size_t)n); }
+    HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+    LARGE_INTEGER z; z.QuadPart = e->s;
+    if (pf == INVALID_HANDLE_VALUE || !SetFilePointerEx(pf, z, NULL, FILE_BEGIN) || !SetEndOfFile(pf)) {    /* (not enough room: the normal way says so) */
+        if (pf != INVALID_HANDLE_VALUE) { CloseHandle(pf); DeleteFileW(part); } free(src); pc_free(e); return -1; }
+    PcKey *ks = malloc((size_t)n * sizeof(PcKey)); unsigned char *buf = malloc(PC_M); LONGLONG done = 0;
+    if (!ks || !buf) { free(ks); free(buf); CloseHandle(pf); free(src); pc_drop(e); return -1; }
+    for (int i = 0; i < n; i++) { memcpy(ks[i].h, w + (size_t)i * 16, 16); ks[i].i = i; }
+    qsort(ks, (size_t)n, sizeof(PcKey), pck_cmp);
+    for (int s = 0; s < ns; s++) {
+        HANDLE h = CreateFileW(src[s], GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        DWORD k;
+        while (ReadFile(h, buf, (DWORD)PC_M, &k, NULL) && k) {
+            sha256_buf(buf, k, d);
+            int lo = 0, hi = n;                                                      /* the first key with this hash */
+            while (lo < hi) { int m = (lo + hi) / 2; if (memcmp(ks[m].h, d, 16) < 0) lo = m + 1; else hi = m; }
+            for (int j = lo; j < n && !memcmp(ks[j].h, d, 16); j++) {
+                int i = ks[j].i; DWORD wr;
+                if (e->pmap[i] || pc_len(e, i) != (LONGLONG)k) continue;
+                z.QuadPart = (LONGLONG)i * PC_M;
+                if (SetFilePointerEx(pf, z, NULL, FILE_BEGIN) && WriteFile(pf, buf, k, &wr, NULL) && wr == k) e->pmap[i] = 1;
+            }
+            done += k;
+            if ((done & ((256LL << 20) - 1)) < (LONGLONG)k && tot) set_status(-1, L"Checking game files... %d%%", (int)(done * 100 / tot));
+        }
+        CloseHandle(h);
+    }
+    CloseHandle(pf); free(ks); free(buf); free(src);
+    LONGLONG miss = pc_missing(e);
+    llog("%s: %lld of %lld MB already on this PC, %lld MB to download", e->p, (e->s - miss) >> 20, e->s >> 20, miss >> 20);
+    if (miss > e->s / 2) { pc_drop(e); return -1; }                                  /* mostly new: the normal download is faster */
+    pc_save(e, mp);
+    return miss;
+}
+typedef struct { FileEnt *e; const wchar_t *url; HANDLE pf; CRITICAL_SECTION cs; int *runs, nruns; volatile LONG next, fail, bad; } PcJob;
+static DWORD WINAPI pc_thread(LPVOID u) {
+    PcJob *j = (PcJob *)u; FileEnt *e = j->e; unsigned char *buf = malloc(PC_M), d[32]; wchar_t cu[64]; swprintf(cu, 64, L"/%hs", e->h);
+    if (!buf) { j->fail = 1; return 0; }
+    for (;;) {
+        LONG k = InterlockedIncrement(&j->next) - 1; if (k >= j->nruns || j->bad) break;
+        int a = j->runs[2 * k], c = j->runs[2 * k + 1], ok = 0;
+        for (int tries = 0; tries < 8 && !ok && !j->bad; tries++) {
+            while (c > 0 && e->pmap[a]) { a++; c--; }                                /* (what came in on the last try stays) */
+            if (!c) { ok = 1; break; }
+            if (tries) Sleep(700 * tries);
+            LONGLONG from = (LONGLONG)a * PC_M, to = from - 1; for (int i = a; i < a + c; i++) to += pc_len(e, i);
+            int cdn = tries < 4 && e->cdn;
+            HINTERNET r = cdn ? open_req_host(g_cdn, cu, from, to) : open_req_r(j->url, from, to);
+            if (!r) continue;
+            if (status_code(r) != 206) { llog("%s pieces %d-%d: %s answered %lu", e->p, a, a + c - 1, cdn ? "Cloudflare" : "server", status_code(r)); WinHttpCloseHandle(r); continue; }
+            ok = 1;
+            for (int i = a; i < a + c; i++) {
+                LONGLONG L = pc_len(e, i), g = 0; DWORD n, wr;
+                while (g < L && WinHttpReadData(r, buf + g, (DWORD)(L - g), &n) && n) g += n;
+                if (g != L) { ok = 0; break; }
+                sha256_buf(buf, (size_t)L, d);
+                if (memcmp(d, e->pw + (size_t)i * 16, 16)) { llog("%s piece %d doesn't match the piece list", e->p, i); j->bad = 1; ok = 0; break; }
+                EnterCriticalSection(&j->cs);
+                LARGE_INTEGER z; z.QuadPart = (LONGLONG)i * PC_M;
+                int wok = SetFilePointerEx(j->pf, z, NULL, FILE_BEGIN) && WriteFile(j->pf, buf, (DWORD)L, &wr, NULL) && wr == L;
+                if (wok) e->pmap[i] = 1;
+                LeaveCriticalSection(&j->cs);
+                if (!wok) { ok = 0; break; }
+                InterlockedExchangeAdd64(&g_done, L); PostMessage(g_wnd, WM_REFRESH, 2, 0);
+            }
+            WinHttpCloseHandle(r);
+        }
+        if (!ok) j->fail = 1;
+    }
+    free(buf);
+    return 0;
+}
+/* 1 = the .part is complete, 0 = not finished (later goes on where it is), -1 = the pieces don't work: the normal download */
+static int pc_download(FileEnt *e, const wchar_t *url) {
+    wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8]; pc_paths(e, fp, part, mp);
+    PcJob j; memset(&j, 0, sizeof j); j.e = e; j.url = url;
+    j.runs = malloc((size_t)e->pn * 2 * sizeof(int)); if (!j.runs) return 0;
+    for (int i = 0; i < e->pn;) {                                                    /* missing pieces in runs of up to 32 MB */
+        if (e->pmap[i]) { i++; continue; }
+        int a = i; while (i < e->pn && !e->pmap[i] && i - a < 32) i++;
+        j.runs[2 * j.nruns] = a; j.runs[2 * j.nruns + 1] = i - a; j.nruns++;
+    }
+    j.pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (j.pf == INVALID_HANDLE_VALUE) { free(j.runs); pc_drop(e); return -1; }
+    InitializeCriticalSection(&j.cs);
+    HANDLE th[PAR_N]; int nt = 0;
+    for (int k = 0; k < PAR_N && k < j.nruns; k++) { th[nt] = CreateThread(NULL, 0, pc_thread, &j, 0, NULL); if (th[nt]) nt++; }
+    while (nt && WaitForMultipleObjects(nt, th, TRUE, 1000) == WAIT_TIMEOUT) { EnterCriticalSection(&j.cs); pc_save(e, mp); LeaveCriticalSection(&j.cs); }
+    for (int k = 0; k < nt; k++) CloseHandle(th[k]);
+    CloseHandle(j.pf); DeleteCriticalSection(&j.cs); free(j.runs);
+    if (j.bad) { pc_drop(e); return -1; }
+    pc_save(e, mp);
+    if (pc_missing(e)) return 0;
+    DeleteFileW(mp);
+    return 1;
+}
+/* the old add-on paks must go once the one pak is in, or the game would still load them over it. Only our own names
+   (ProSoccerOnline-WindowsNoEditor_*.pak in the folder of a file with a piece list) that the signed list doesn't name,
+   and ZZZ_PSO_3_P.pak - the add-on's name in the first 1.6.4 lists (8-9 Dec 2026), left on those PCs ever since. */
+static void drop_old_paks(void) {
+    if (!g_signed) return;
+    for (int i = 0; i < g_nfiles; i++) {
+        if (!g_files[i].pc || g_files[i].need) continue;
+        const char *sl = strrchr(g_files[i].p, '/'); if (!sl) continue;
+        int dl = (int)(sl - g_files[i].p) + 1;
+        wchar_t fp[MAX_PATH * 2], pat[MAX_PATH * 2 + 48]; path_of(g_files[i].p, fp);
+        wchar_t *ws = wcsrchr(fp, L'\\'); if (!ws) continue; *ws = 0;
+        for (int q = 0; q < 2; q++) {
+        swprintf(pat, MAX_PATH * 2 + 48, q ? L"%ls\\ZZZ_PSO_3_P.pak" : L"%ls\\ProSoccerOnline-WindowsNoEditor_*.pak", fp);
+        WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(pat, &fd); if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            size_t l = wcslen(fd.cFileName); char nm[300], rel[700]; int listed = 0;
+            if (l < 5 || _wcsicmp(fd.cFileName + l - 4, L".pak") || (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            if (!WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, nm, sizeof nm, NULL, NULL)) continue;
+            snprintf(rel, sizeof rel, "%.*s%s", dl, g_files[i].p, nm);
+            for (int k = 0; k < g_nfiles && !listed; k++) listed = !_stricmp(g_files[k].p, rel);
+            if (listed) continue;
+            wchar_t old[MAX_PATH * 2 + 300]; swprintf(old, MAX_PATH * 2 + 300, L"%ls\\%ls", fp, fd.cFileName);
+            SetFileAttributesW(old, FILE_ATTRIBUTE_NORMAL);
+            llog("old add-on pak %s: %s", nm, DeleteFileW(old) ? "removed" : "couldn't be removed");
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+        }
+    }
+}
+
 static __thread LONGLONG t_gd;                 /* what this thread added to g_done (undone when its try fails) */
 static void gd_add(LONGLONG v) { InterlockedExchangeAdd64(&g_done, v); t_gd += v; }
 static int download_file(FileEnt *e) {
@@ -504,6 +752,12 @@ static int download_file(FileEnt *e) {
     swprintf(url, 1200, L"/launcher/file4?v=4&p=%ls", wrel);          /* build 36: the 1.6.4 files */
 
     LONGLONG have = 0, mt; int from_cdn = 0;
+    if (e->pmap) {                                           /* build 40: only the pieces this PC doesn't have */
+        int pr = pc_download(e, url);
+        if (pr == 0) return 0;
+        if (pr == 1) goto check;
+        InterlockedExchangeAdd64(&g_total, e->s);            /* (the normal download after all: the bar counts the whole file) */
+    }
     static int no_pieces;                                    /* the server answered whole files only: one connection from then on */
     if (e->s >= PAR_MIN && !no_pieces) {                        /* big: 6 pieces, each from Cloudflare first (near the player), the server as backup */
         wchar_t cu[64]; swprintf(cu, 64, L"/%hs", e->h);
@@ -548,7 +802,8 @@ static int download_file(FileEnt *e) {
     }
 check:;
     char h[65];
-    if (!g_signed || !sha256_file(part, h, 0) || strcmp(h, e->h2)) { DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
+    if (!g_signed || !sha256_file(part, h, 0) || strcmp(h, e->h2)) { if (e->pmap) { llog("%s: pieces put together but the file doesn't match", e->p); e->pc = 0; } pc_drop(e); DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
+    pc_free(e);
     SetFileAttributesW(fp, FILE_ATTRIBUTE_NORMAL);
     if (!MoveFileExW(part, fp, MOVEFILE_REPLACE_EXISTING)) return 0;
     e->need = 0;
@@ -610,6 +865,126 @@ static void wait_click(int auto_secs) {
     g_go = 0;
 }
 
+/* ------------------------------------------------------------ build 40: "can't reach the server" checks itself why */
+static int net_reach(const wchar_t *host) {                      /* any HTTPS answer from this host */
+    int ok = 0;
+    HINTERNET c = WinHttpConnect(g_ses, host, 443, 0); if (!c) return 0;
+    HINTERNET r = WinHttpOpenRequest(c, L"HEAD", L"/", NULL, NULL, NULL, WINHTTP_FLAG_SECURE);
+    if (r) { WinHttpSetTimeouts(r, 4000, 4000, 5000, 5000); ok = WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, NULL, 0, 0, 0) && WinHttpReceiveResponse(r, NULL); WinHttpCloseHandle(r); }
+    WinHttpCloseHandle(c);
+    return ok;
+}
+static int windows_online(void) {                                /* what Windows says about this PC: 1 internet, 0 none, -1 unknown */
+    static const GUID clsid = { 0xDCB00C01, 0x570F, 0x4A9B, { 0x8D, 0x69, 0x19, 0x9F, 0xDB, 0xA5, 0x72, 0x3B } };   /* NetworkListManager */
+    static const GUID iid   = { 0xDCB00000, 0x570F, 0x4A9B, { 0x8D, 0x69, 0x19, 0x9F, 0xDB, 0xA5, 0x72, 0x3B } };   /* INetworkListManager */
+    int res = -1; void **nlm = NULL;
+    HRESULT hi = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (SUCCEEDED(CoCreateInstance(&clsid, NULL, CLSCTX_ALL, &iid, (void **)&nlm)) && nlm) {
+        void **vt = *(void ***)nlm; VARIANT_BOOL on = 0;
+        if (SUCCEEDED(((HRESULT (STDMETHODCALLTYPE *)(void *, VARIANT_BOOL *))vt[11])(nlm, &on))) res = on ? 1 : 0;      /* IsConnectedToInternet */
+        ((ULONG (STDMETHODCALLTYPE *)(void *))vt[2])(nlm);                                                             /* Release */
+    }
+    if (SUCCEEDED(hi)) CoUninitialize();
+    return res;
+}
+/* build 40: this PC's DNS can't find the server. The launcher gets around it by itself (dns_fix) but the game can't, so the player is
+   asked whether the launcher may set this PC's DNS to Cloudflare's 1.1.1.1. On Yes the launcher starts itself once more with Windows'
+   own permission question ("--setdns"); that copy changes the DNS of the adapter the internet goes through and ends. */
+typedef struct { ULONG Version; ULONG64 Flags; PWSTR Domain, NameServer, SearchList; ULONG RegistrationEnabled, RegisterAdapterName, EnableLLMNR, QueryAdapterName; PWSTR ProfileNameServer; } PsoDnsSet;   /* Windows' DNS_INTERFACE_SETTINGS */
+static DWORD run_netsh(const wchar_t *args) {
+    wchar_t cmd[600]; STARTUPINFOW si; PROCESS_INFORMATION pi; DWORD ec = 1; UINT n;
+    cmd[0] = L'"'; n = GetSystemDirectoryW(cmd + 1, MAX_PATH); if (!n || n >= MAX_PATH) return 1;
+    swprintf(cmd + 1 + n, 600 - 1 - n, L"\\netsh.exe\" %ls", args);
+    memset(&si, 0, sizeof si); si.cb = sizeof si; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+    if (!CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) return 1;
+    WaitForSingleObject(pi.hProcess, 15000); GetExitCodeProcess(pi.hProcess, &ec); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    return ec;
+}
+static int set_dns_now(void) {                                   /* the "--setdns" copy (has Windows' permission); 0 = done */
+    HMODULE ip = LoadLibraryExW(L"iphlpapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32), da = LoadLibraryExW(L"dnsapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!ip) return 2;
+    DWORD (WINAPI *best)(DWORD, DWORD *) = (void *)GetProcAddress(ip, "GetBestInterface");
+    DWORD (WINAPI *best6)(void *, DWORD *) = (void *)GetProcAddress(ip, "GetBestInterfaceEx");
+    DWORD (WINAPI *to_luid)(ULONG, ULONG64 *) = (void *)GetProcAddress(ip, "ConvertInterfaceIndexToLuid");
+    DWORD (WINAPI *to_guid)(const ULONG64 *, GUID *) = (void *)GetProcAddress(ip, "ConvertInterfaceLuidToGuid");
+    DWORD (WINAPI *set)(GUID, const PsoDnsSet *) = (void *)GetProcAddress(ip, "SetInterfaceDnsSettings");      /* Windows 10 2004 and newer */
+    BOOL (WINAPI *flush)(void) = da ? (void *)GetProcAddress(da, "DnsFlushResolverCache") : NULL;
+    struct { short fam; unsigned short port; ULONG flow; unsigned char a[16]; ULONG scope; } v6 = { 23, 0, 0, { 0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11 }, 0 };   /* 2606:4700:4700::1111 */
+    wchar_t ns4[] = L"1.1.1.1,1.0.0.1", ns6[] = L"2606:4700:4700::1111,2606:4700:4700::1001", a[200];
+    DWORD idx = 0, idx6 = 0; ULONG64 luid = 0; GUID g; int done = 0, has6;
+    if (!best || best(0x01010101, &idx) || !idx) return 3;       /* the adapter the way to 1.1.1.1 goes through */
+    has6 = best6 && !best6(&v6, &idx6) && idx6 == idx;           /* it has IPv6 too: Windows asks an IPv6 DNS first, so that one is set as well */
+    if (set && to_luid && to_guid && !to_luid(idx, &luid) && !to_guid(&luid, &g)) {
+        PsoDnsSet st; memset(&st, 0, sizeof st); st.Version = 1; st.Flags = 0x0002 /* DNS_SETTING_NAMESERVER */; st.NameServer = ns4;
+        done = set(g, &st) == 0;
+        if (done && has6) { st.Flags = 0x0003 /* + DNS_SETTING_IPV6 */; st.NameServer = ns6; set(g, &st); }
+    }
+    if (!done) {                                                 /* older Windows, or the call refused: the same with Windows' netsh */
+        swprintf(a, 200, L"interface ipv4 set dnsservers name=%lu source=static address=1.1.1.1 validate=no", idx);
+        done = run_netsh(a) == 0;
+        if (done) {
+            swprintf(a, 200, L"interface ipv4 add dnsservers name=%lu address=1.0.0.1 index=2 validate=no", idx); run_netsh(a);
+            if (has6) { swprintf(a, 200, L"interface ipv6 set dnsservers name=%lu source=static address=2606:4700:4700::1111 validate=no", idx); run_netsh(a); }
+        }
+    }
+    if (flush) flush();
+    return done ? 0 : 4;
+}
+static void dns_offer(void) {
+    static int asked;                                            /* once a run */
+    wchar_t me[MAX_PATH]; SHELLEXECUTEINFOW se; DWORD ec = 1; int ok = 0;
+    if (asked) return;
+    asked = 1;
+    if (MessageBoxW(g_wnd, L"Windows on this PC can't find the PSO UE4 server. That is a DNS problem, usually the internet provider's.\n\n"
+                           L"The launcher got around it, but the game can't.\n\n"
+                           L"Set this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\n"
+                           L"You can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic.",
+                    L"PSO UE4 Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES) { llog("DNS question: No"); return; }
+    memset(&se, 0, sizeof se); se.cbSize = sizeof se; se.fMask = SEE_MASK_NOCLOSEPROCESS; se.hwnd = g_wnd; se.lpVerb = L"runas"; se.lpParameters = L"--setdns"; se.nShow = SW_HIDE;
+    if (!GetModuleFileNameW(NULL, me, MAX_PATH)) return;
+    se.lpFile = me;
+    if (!ShellExecuteExW(&se) || !se.hProcess) { llog("DNS question: Yes, but Windows' permission question was not accepted"); return; }
+    WaitForSingleObject(se.hProcess, 60000); GetExitCodeProcess(se.hProcess, &ec); CloseHandle(se.hProcess);
+    for (int t = 0; !ec && t < 3 && !ok; t++) {                  /* does Windows find the server by itself now? */
+        DWORD c2 = 0; char *i2;
+        Sleep(t ? 4000 : 1500);
+        g_dnsfix = 0; i2 = http_get(L"/launcher/info", &c2); ok = i2 && c2 == 200; free(i2);
+        if (!ok) g_dnsfix = 1;
+    }
+    llog("DNS question: Yes -> setting it %s (code %lu); Windows %s the server by itself now", ec ? "failed" : "done", ec, ok ? "finds" : "still doesn't find");
+    if (!ok) MessageBoxW(g_wnd, L"The launcher couldn't fix the DNS by itself.\n\nYou can set it by hand: Windows Settings > Network & internet > your connection > DNS server assignment > Manual > IPv4 > 1.1.1.1",
+                         L"PSO UE4 Launcher", MB_ICONINFORMATION);
+}
+/* /launcher/info got no answer (connection error e0). Returns the answer when the DNS-over-HTTPS route gets through
+   (the player sees no error), else NULL with the offline text saying what is wrong. */
+static char *offline_check(DWORD e0, DWORD *code) {
+    wchar_t ip[48]; int others, on = -1;
+    set_status(ST_CONNECTING, L"Checking your connection...");
+    g_dnsfix = 0; memset(g_dns, 0, sizeof g_dns);
+    others = doh_lookup(g_server, ip);
+    if (ip[0]) {
+        lstrcpynW(g_dns[0].ip, ip, 48); lstrcpynW(g_dns[0].host, g_server, 128); g_dnsfix = 1;
+        char *info = http_get(L"/launcher/info", code);
+        if (info && *code == 200) { llog("the server couldn't be reached the normal way (error %lu); connected through a 1.1.1.1 / 8.8.8.8 lookup of its address", e0);
+            if (e0 == 12007 /* Windows couldn't look the name up */) dns_offer();
+            return info; }
+        free(info);
+        g_dnsfix = 0; memset(g_dns, 0, sizeof g_dns);
+    }
+    if (!others) others = net_reach(L"pso-ue4.com");
+    if (!others) on = windows_online();
+    llog("can't reach the server: error %lu, other sites %s, Windows says %s", e0, others ? "reachable" : "not reachable", others ? "-" : on == 1 ? "internet" : on == 0 ? "no internet" : "unknown");
+    if (tls_error(e0))
+        set_status(ST_OFFLINE, L"Can't make a secure connection to the server (its certificate couldn't be verified). Nothing is downloaded until it can. Press Retry.");
+    else if (others)
+        set_status(ST_OFFLINE, L"Your antivirus, firewall or internet provider is blocking the PSO UE4 server. Allow PSOLauncher.exe in your antivirus and firewall, then press Retry. (error %lu)", e0);
+    else if (on == 1 || (on < 0 && e0 != 12007))
+        set_status(ST_OFFLINE, L"Your antivirus or firewall is blocking the launcher. Allow PSOLauncher.exe in it, then press Retry. (error %lu)", e0);
+    else
+        set_status(ST_OFFLINE, L"No internet connection. Check your connection, then press Retry.");
+    return NULL;
+}
+
 static DWORD WINAPI worker(LPVOID u) {
     (void)u;
     for (;;) {
@@ -618,14 +993,13 @@ static DWORD WINAPI worker(LPVOID u) {
         char *info = http_get(L"/launcher/info", &code);
         double ver = 0;
         if (!info || code != 200) {
-            free(info);
-            g_online = 0;
-            if (!info && tls_error(g_net_err))
-                set_status(ST_OFFLINE, L"Can't make a secure connection to the server (its certificate couldn't be verified). Nothing is downloaded until it can. Press Retry.");
-            else
-                set_status(ST_OFFLINE, L"Can't reach the server. Check your internet connection, then press Retry.");
-            wait_click(30);
-            continue;
+            DWORD e0 = g_net_err; int answered = info != NULL;
+            free(info); info = NULL;
+            if (answered) {                                          /* the server (or Cloudflare in front of it) answered with an error */
+                llog("the server answered /launcher/info with error %lu", code);
+                set_status(ST_OFFLINE, L"The PSO UE4 server answered with an error (%lu). This is not your internet connection. Press Retry in a minute.", code);
+            } else info = offline_check(e0, &code);
+            if (!info) { g_online = 0; wait_click(30); continue; }
         }
         g_online = 1;
         if (!json_num(info, "version4", &ver)) {          /* build 36: the 1.6.4 list's version */
@@ -671,6 +1045,7 @@ static DWORD WINAPI worker(LPVOID u) {
         if (!need) {
             g_installed_once = 1;                    /* (also when the chosen folder already had the whole game in it) */
             save_state(); save_cache();
+            drop_old_paks();                         /* build 40: the old add-on paks, now in the one pak */
             set_status(ST_READY, L"Up to date \x2022 version %d", g_version);
             LeaveCriticalSection(&g_gamecs);         /* ... to here */
             if (!g_old_asked && old_game_there() && !InterlockedExchange(&g_old_posted, 1)) PostMessage(g_wnd, WM_ASK_OLD, 0, 0);   /* build 36: 1.6.4 is in: the old 2023 game? (once a run, until answered) */
@@ -3697,6 +4072,7 @@ static int bench_main(int argc, wchar_t **argv) {
 
 /* ------------------------------------------------------------ main */
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
+    if (wcsstr(GetCommandLineW(), L" --setdns")) return set_dns_now();     /* build 40: the copy dns_offer starts with Windows' permission; it only sets the DNS */
     (void)prev; (void)cmd;
     /* crisp on scaled displays (125% / 150% ...) */
     HMODULE u32 = GetModuleHandleW(L"user32.dll");
@@ -3712,6 +4088,19 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     const wchar_t *a1 = argv && argc >= 2 ? argv[1] : L"--demo";
     int legacy = !wcscmp(a1, L"--uninstalltest") || !wcscmp(a1, L"--settingstest") || !wcscmp(a1, L"--pick") || !wcscmp(a1, L"--real");
     int tool = !legacy;
+    if (argc >= 7 && !wcscmp(a1, L"--pctest")) {    /* build 40: a piece update against 127.0.0.1:8765 (stand-in for Cloudflare): --pctest <game folder> <path> <size> <sha1> <sha256> */
+        static FileEnt fe; wcsncpy(g_game, argv[2], MAX_PATH - 1); wcsncpy(g_base, argv[2], MAX_PATH - 1); wcscpy(g_cdn, L"127.0.0.1");
+        WideCharToMultiByte(CP_UTF8, 0, argv[3], -1, fe.p, sizeof fe.p, NULL, NULL); fe.s = _wtoi64(argv[4]);
+        WideCharToMultiByte(CP_UTF8, 0, argv[5], -1, fe.h, sizeof fe.h, NULL, NULL); WideCharToMultiByte(CP_UTF8, 0, argv[6], -1, fe.h2, sizeof fe.h2, NULL, NULL);
+        fe.pc = fe.cdn = fe.need = 1; g_files = &fe; g_nfiles = 1; g_signed = 1;
+        g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0); WinHttpSetTimeouts(g_ses, 10000, 10000, 15000, 30000);
+        ULONGLONG t0 = GetTickCount64(); LONGLONG need = pc_plan(&fe);
+        wprintf(L"plan: %lld bytes to download (%llu ms)\n", need, GetTickCount64() - t0);
+        g_total = need; g_done = 0; t0 = GetTickCount64(); int ok = download_file(&fe);
+        wprintf(L"download: %ls, %lld bytes fetched (%llu ms)\n", ok ? L"OK - whole-file SHA-256 matches the list" : L"FAILED", (LONGLONG)g_done, GetTickCount64() - t0);
+        if (ok) drop_old_paks();
+        return ok ? 0 : 1;
+    }
     if (tool && wcscmp(a1, L"--shot") && wcscmp(a1, L"--tour") && wcscmp(a1, L"--bench") && wcscmp(a1, L"--demo")) return 2;
 #else
     const int tool = 0;
