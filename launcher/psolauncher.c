@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 42          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 43          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -64,6 +64,8 @@
 #include <objidl.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <immintrin.h>
+#include <cpuid.h>
 
 #define DEFAULT_SERVER L"play.pso-ue4.com"       /* a name, so the server can move without a new launcher (and the certificate is for it) */
 /* the owner's file-list key (strawZ, build 29; public half - the private half never leaves his PC): X || Y of an ECDSA P-256 key.
@@ -265,7 +267,7 @@ static wchar_t *json_wstr(const char *s, const char *key) {
 }
 
 /* ------------------------------------------------------------ files */
-typedef struct { char p[400]; LONGLONG s; char h[41], h2[65]; int need, cdn, pc, pn; unsigned char *pw, *pmap, pid[16]; } FileEnt;   /* build 40: pc = has a piece list; pw = its hashes, pmap = pieces already in the .part, pn pieces */   /* h: SHA-1 (only names the file on Cloudflare), h2: SHA-256 (what is checked); cdn: also on the server's Cloudflare storage */
+typedef struct { char p[400]; LONGLONG s; char h[41], h2[65]; int need, cdn, pc, pn; unsigned char *pw, *pmap, pid[16]; int fast; } FileEnt;   /* build 40: pc = has a piece list; pw = its hashes, pmap = pieces already in the .part, pn pieces */   /* h: SHA-1 (only names the file on Cloudflare), h2: SHA-256 (what is checked); cdn: also on the server's Cloudflare storage */
 static wchar_t g_cdn[128];              /* e.g. files.pso-ue4.com (from the manifest), empty = none */
 static volatile int g_cdn_bad;          /* Cloudflare failed in this run: only the server from then on (small files) */
 static volatile LONG g_cdn_nofail;      /* Cloudflare connections that failed in a row */
@@ -277,7 +279,7 @@ static HANDLE g_selfupd_evt;                     /* build 28: set when a signed 
 
 typedef struct { char p[400]; LONGLONG s; LONGLONG mt; char h[65]; } CacheEnt;   /* h = SHA-256 */
 static CacheEnt *g_cache; static int g_ncache;
-static void pc_free(FileEnt *e) { free(e->pw); free(e->pmap); e->pw = NULL; e->pmap = NULL; e->pn = 0; }
+static void pc_free(FileEnt *e) { free(e->pw); free(e->pmap); e->pw = NULL; e->pmap = NULL; e->pn = 0; e->fast = 0; }
 
 static void path_of(const char *rel, wchar_t *out) {
     wchar_t w[400]; MultiByteToWideChar(CP_UTF8, 0, rel, -1, w, 400);
@@ -433,6 +435,119 @@ static int parse_manifest(const char *js) {
     return 1;
 }
 
+/* ---- build 43: quick updates of the one pak. An update used to read the whole 5 GB twice and write it once (minutes on a hard
+ * disk). Now, once the pak has been checked in full, "files164.pieces" keeps what that check found out: for every 1 MiB its
+ * short hash (from the piece list) and the state SHA-256 was in at its start - valid only for exactly that file (size and time
+ * stamp, as in files164.cache). The next update downloads just the changed pieces (into "<pak>.new"), takes the SHA-256 up at
+ * the first changed piece and runs it to the end: that IS the whole file's SHA-256, and it must be the one in the signed list
+ * before a single byte of the pak is touched. Only then the changed pieces are written into the pak. Piece lists are not
+ * signed and are never trusted: a wrong one, or a wrong record, gives a wrong SHA-256 - and then everything goes the long way. */
+#define PCREC_NAME L"files164.pieces"
+#define PC_M (1LL << 20)
+static const uint32_t S256_IV[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+static const uint32_t S256_K[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2 };
+static void s256_c(uint32_t h[8], const unsigned char *p, size_t blocks) {
+#define RR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+    for (; blocks; blocks--, p += 64) { uint32_t w[64], a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], k = h[7];
+        for (int i = 0; i < 16; i++) w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 | (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
+        for (int i = 16; i < 64; i++) w[i] = w[i - 16] + w[i - 7] + (RR(w[i - 15], 7) ^ RR(w[i - 15], 18) ^ (w[i - 15] >> 3)) + (RR(w[i - 2], 17) ^ RR(w[i - 2], 19) ^ (w[i - 2] >> 10));
+        for (int i = 0; i < 64; i++) { uint32_t t1 = k + (RR(e, 6) ^ RR(e, 11) ^ RR(e, 25)) + ((e & f) ^ (~e & g)) + S256_K[i] + w[i], t2 = (RR(a, 2) ^ RR(a, 13) ^ RR(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+            k = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2; }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k; }
+#undef RR
+}
+__attribute__((target("sha,sse4.1,ssse3"))) static void s256_ni(uint32_t h[8], const unsigned char *p, size_t blocks) {      /* the same with the processor's own SHA instructions */
+    const __m128i mask = _mm_set_epi64x(0x0c0d0e0f08090a0bLL, 0x0405060700010203LL);
+    __m128i t = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)h), 0xB1), s1 = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)(h + 4)), 0x1B), s0 = _mm_alignr_epi8(t, s1, 8), m[4];
+    s1 = _mm_blend_epi16(s1, t, 0xF0);
+    for (; blocks; blocks--, p += 64) { __m128i a = s0, b = s1;
+        for (int r = 0; r < 16; r++) { __m128i w;
+            if (r < 4) w = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + 16 * r)), mask);
+            else w = _mm_sha256msg2_epu32(_mm_add_epi32(_mm_sha256msg1_epu32(m[r & 3], m[(r + 1) & 3]), _mm_alignr_epi8(m[(r + 3) & 3], m[(r + 2) & 3], 4)), m[(r + 3) & 3]);
+            m[r & 3] = w; t = _mm_add_epi32(w, _mm_loadu_si128((const __m128i *)(S256_K + 4 * r)));
+            s1 = _mm_sha256rnds2_epu32(s1, s0, t); s0 = _mm_sha256rnds2_epu32(s0, s1, _mm_shuffle_epi32(t, 0x0E)); }
+        s0 = _mm_add_epi32(s0, a); s1 = _mm_add_epi32(s1, b); }
+    t = _mm_shuffle_epi32(s0, 0x1B); s1 = _mm_shuffle_epi32(s1, 0xB1);
+    _mm_storeu_si128((__m128i *)h, _mm_blend_epi16(t, s1, 0xF0)); _mm_storeu_si128((__m128i *)(h + 4), _mm_alignr_epi8(s1, t, 8));
+}
+static void (*g_s256)(uint32_t *, const unsigned char *, size_t);
+static void s256_end(uint32_t h[8], const unsigned char *b, size_t n, LONGLONG total, unsigned char dig[32]) {      /* the last part (any length), then the length */
+    unsigned char t[128] = { 0 }; size_t r = n & 63, l = r < 56 ? 64 : 128; uint64_t bits = (uint64_t)total * 8;
+    g_s256(h, b, n / 64); memcpy(t, b + (n - r), r); t[r] = 0x80;
+    for (int i = 0; i < 8; i++) t[l - 1 - i] = (unsigned char)(bits >> (8 * i));
+    g_s256(h, t, l / 64);
+    for (int i = 0; i < 32; i++) dig[i] = (unsigned char)(h[i / 4] >> (24 - 8 * (i % 4)));
+}
+static int s256_ready(void) {                                   /* picks the quick or the plain one - and only one that agrees with Windows' own SHA-256 */
+    static int st = -1; static unsigned char t[5000]; unsigned char a[32], b[32]; uint32_t h[8]; unsigned r[4] = { 0 }; int ni = 0;
+    if (st >= 0) return st;
+    if (__get_cpuid_count(7, 0, &r[0], &r[1], &r[2], &r[3]) && (r[1] >> 29 & 1) && __get_cpuid(1, &r[0], &r[1], &r[2], &r[3])) ni = (r[2] >> 19 & 1) && (r[2] >> 9 & 1);
+    for (int i = 0; i < 5000; i++) t[i] = (unsigned char)(i * 31 + (i >> 5));
+    for (st = 0; ni >= 0 && !st; ni--) { g_s256 = ni ? s256_ni : s256_c; memcpy(h, S256_IV, 32); s256_end(h, t, 5000, 5000, a); st = sha256_buf(t, 5000, b) && !memcmp(a, b, 32); }
+    return st;
+}
+typedef struct { LONGLONG s, mt; int n; unsigned char *pw; uint32_t (*st)[8]; } PcRec;
+static PcRec g_rec;                                             /* (only the worker uses this, inside g_gamecs) */
+static uint32_t (*g_hst)[8]; static int g_hstn;                 /* the states of the last full check */
+static void rec_path(wchar_t *o) { swprintf(o, MAX_PATH * 2, L"%ls\\" PCREC_NAME, g_base); }
+static void rec_delete(void) { wchar_t rp[MAX_PATH * 2]; rec_path(rp); DeleteFileW(rp); }
+static int rec_load(const FileEnt *e, const wchar_t *fp) {      /* 1 = g_rec is about the file that is there now */
+    wchar_t rp[MAX_PATH * 2]; char line[600], p[400] = ""; LONGLONG s, mt; int ok = 0; FILE *f;
+    free(g_rec.pw); free(g_rec.st); memset(&g_rec, 0, sizeof g_rec); rec_path(rp);
+    if (!s256_ready() || !file_info(fp, &s, &mt) || !(f = _wfopen(rp, L"rb"))) return 0;
+    if (fgets(line, sizeof line, f) && sscanf(line, "PSOPC1|%lld|%lld|%d|%399[^\r\n]", &g_rec.s, &g_rec.mt, &g_rec.n, p) == 4 && g_rec.s == s && g_rec.mt == mt && !strcmp(p, e->p) && s > 0 && g_rec.n == (int)((s + PC_M - 1) / PC_M)) {
+        size_t n = (size_t)g_rec.n; g_rec.pw = malloc(n * 16); g_rec.st = malloc(n * 32);
+        ok = g_rec.pw && g_rec.st && fread(g_rec.pw, 16, n, f) == n && fread(g_rec.st, 32, n, f) == n; }
+    fclose(f);
+    return ok;
+}
+static int pc_fetch(const FileEnt *e, unsigned char *w, size_t wn) {      /* the file's piece list from Cloudflare */
+    wchar_t cu[64]; size_t got = 0; HINTERNET r; swprintf(cu, 64, L"/%hs.pc", e->h);
+    r = g_cdn[0] ? open_req_host(g_cdn, cu, 0, (LONGLONG)wn - 1) : NULL;
+    if (r && (status_code(r) == 206 || status_code(r) == 200)) { DWORD k; while (got < wn && WinHttpReadData(r, w + got, (DWORD)(wn - got), &k) && k) got += k; }
+    if (r) WinHttpCloseHandle(r);
+    if (got != wn) llog("%s: no piece list (%d of %d bytes)", e->p, (int)got, (int)wn);
+    return got == wn;
+}
+/* fp has just proven to be the signed file: keep what the check found out (pw = its piece list, NULL = fetch it) */
+static void rec_save(const FileEnt *e, const wchar_t *fp, const unsigned char *pw, uint32_t (*st)[8], int n) {
+    wchar_t rp[MAX_PATH * 2]; LONGLONG s, mt; unsigned char *own = NULL; FILE *f; int ok;
+    if (!st || n != (int)((e->s + PC_M - 1) / PC_M)) return;
+    rec_path(rp); DeleteFileW(rp);
+    if (!pw) { own = malloc((size_t)n * 16); if (!own || !pc_fetch(e, own, (size_t)n * 16)) { free(own); return; } pw = own; }
+    if (file_info(fp, &s, &mt) && s == e->s && (f = _wfopen(rp, L"wb"))) {
+        ok = fprintf(f, "PSOPC1|%lld|%lld|%d|%s\n", s, mt, n, e->p) > 0 && fwrite(pw, 16, (size_t)n, f) == (size_t)n && fwrite(st, 32, (size_t)n, f) == (size_t)n;
+        if (fclose(f) || !ok) DeleteFileW(rp); }
+    free(own);
+}
+/* SHA-256 of a whole file as sha256_file; for a pak with a piece list it also leaves the states in g_hst */
+static int sha256_big(const FileEnt *e, const wchar_t *path, char out[65], int show) {
+    free(g_hst); g_hst = NULL; g_hstn = 0;
+    if (!e->pc || e->s < (64LL << 20) || !s256_ready()) return sha256_file(path, out, show);
+    LONGLONG s, mt, at = 0; uint32_t h[8]; unsigned char dig[32], *buf; int n, i = 0; DWORD got; HANDLE f;
+    if (!file_info(path, &s, &mt) || s != e->s) return sha256_file(path, out, show);
+    f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    n = (int)((s + PC_M - 1) / PC_M); g_hst = malloc((size_t)n * 32); buf = malloc(PC_M); memcpy(h, S256_IV, 32);
+    while (g_hst && buf && i < n) { DWORD want = (DWORD)(s - at < PC_M ? s - at : PC_M);
+        if (!ReadFile(f, buf, want, &got, NULL) || got != want) break;
+        memcpy(g_hst[i], h, 32); at += got; i++;
+        if (i < n) g_s256(h, buf, got / 64); else s256_end(h, buf, got, s, dig);
+        if (show && !(i & 63)) set_status(-1, L"Checking game files... %d%%", (int)(at * 100 / s)); }
+    free(buf); CloseHandle(f);
+    if (i != n) { free(g_hst); g_hst = NULL; return 0; }
+    g_hstn = n; hex_of(dig, 32, out);
+    return 1;
+}
+
 static LONGLONG pc_plan(FileEnt *e);
 /* mark which files must be downloaded; returns bytes needed */
 static LONGLONG check_files(void) {
@@ -448,7 +563,7 @@ static LONGLONG check_files(void) {
                 if (g_cache[k].s == s && g_cache[k].mt == mt && !strcmp(g_cache[k].p, e->p)) { known = g_cache[k].h; break; }
             char h[65];
             if (known) e->need = strcmp(known, e->h2) != 0;
-            else if (sha256_file(fp, h, 1)) e->need = strcmp(h, e->h2) != 0;
+            else if (sha256_big(e, fp, h, 1)) { e->need = strcmp(h, e->h2) != 0; if (!e->need && g_hst && g_signed) rec_save(e, fp, NULL, g_hst, g_hstn); }      /* build 43: and remember it for the next update */
         }
         if (e->need) { LONGLONG m = pc_plan(e); need += m >= 0 ? m : e->s; }      /* build 40: only what this PC doesn't have yet */
         else pc_free(e);
@@ -558,13 +673,12 @@ static int download_parallel(FileEnt *e, const wchar_t *url, const wchar_t *part
  * other .pak next to it (the old add-on paks) - are copied from the disk; only the rest is downloaded. The whole-file SHA-256
  * from the signed list still decides at the end: a wrong piece list can only cost a normal download, never a wrong file.
  * Where it is is kept in "<file>.part.pcmap" (which piece list, then one byte a piece), so closing the launcher loses nothing. */
-#define PC_M (1LL << 20)
 typedef struct { unsigned char h[16]; int i; } PcKey;
 static int pck_cmp(const void *a, const void *b) { int c = memcmp(((const PcKey *)a)->h, ((const PcKey *)b)->h, 16); return c ? c : ((const PcKey *)a)->i - ((const PcKey *)b)->i; }
 static LONGLONG pc_len(const FileEnt *e, int i) { LONGLONG r = e->s - (LONGLONG)i * PC_M; return r < PC_M ? r : PC_M; }
 static LONGLONG pc_missing(const FileEnt *e) { LONGLONG m = 0; for (int i = 0; i < e->pn; i++) if (!e->pmap[i]) m += pc_len(e, i); return m; }
 static void pc_paths(const FileEnt *e, wchar_t *fp, wchar_t *part, wchar_t *mp) {
-    path_of(e->p, fp); swprintf(part, MAX_PATH * 2, L"%ls.part", fp); swprintf(mp, MAX_PATH * 2 + 8, L"%ls.pcmap", part);
+    path_of(e->p, fp); swprintf(part, MAX_PATH * 2, e->fast ? L"%ls.new" : L"%ls.part", fp); swprintf(mp, MAX_PATH * 2 + 8, L"%ls.pcmap", part);
 }
 static void pc_save(const FileEnt *e, const wchar_t *mp) {
     FILE *f = _wfopen(mp, L"wb"); if (!f) return;
@@ -573,6 +687,66 @@ static void pc_save(const FileEnt *e, const wchar_t *mp) {
 static void pc_drop(FileEnt *e) {                           /* back to the normal download (nothing of the pieces is kept) */
     wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8]; pc_paths(e, fp, part, mp);
     DeleteFileW(mp); DeleteFileW(part); pc_free(e);
+}
+static int pc_same(const FileEnt *e, int i) {               /* build 43: this piece of the new version is the one the installed pak has in the same place */
+    LONGLONG o = g_rec.s - (LONGLONG)i * PC_M; if (o > PC_M) o = PC_M;
+    return i < g_rec.n && o == pc_len(e, i) && !memcmp(g_rec.pw + (size_t)i * 16, e->pw + (size_t)i * 16, 16);
+}
+/* build 43: the quick way - the changed pieces go into "<pak>.new" (a sparse file: it takes only their room), the pak itself is
+ * not read. Returns the bytes to download, or -1 = the long way (no record of this pak, or too much is new). */
+static LONGLONG pc_plan_fast(FileEnt *e, const wchar_t *fp) {
+    wchar_t f2[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8]; LONGLONG miss = 0, have, mt; DWORD k; int resumed = 0; FILE *f;
+    if (e->s < PAR_MIN || !rec_load(e, fp)) return -1;
+    for (int i = 0; i < e->pn; i++) if (!(e->pmap[i] = (unsigned char)pc_same(e, i))) miss += pc_len(e, i);
+    if (miss > e->s / 4) { memset(e->pmap, 0, (size_t)e->pn); return -1; }
+    pc_paths(e, f2, part, mp); DeleteFileW(mp); DeleteFileW(part);                   /* (an older update that was left half done) */
+    e->fast = 1; pc_paths(e, f2, part, mp);
+    if ((f = _wfopen(mp, L"rb"))) { unsigned char id[16], *m = malloc((size_t)e->pn);  /* from last time? */
+        resumed = m && fread(id, 1, 16, f) == 16 && !memcmp(id, e->pid, 16) && fread(m, 1, (size_t)e->pn, f) == (size_t)e->pn && file_info(part, &have, &mt) && have == e->s;
+        fclose(f); if (resumed) for (int i = 0; i < e->pn; i++) e->pmap[i] |= m[i];
+        free(m); }
+    if (!resumed) {
+        HANDLE pf = CreateFileW(part, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL); LARGE_INTEGER z; z.QuadPart = e->s;
+        int ok = pf != INVALID_HANDLE_VALUE && DeviceIoControl(pf, 0x000900C4 /* FSCTL_SET_SPARSE */, NULL, 0, NULL, 0, &k, NULL) && SetFilePointerEx(pf, z, NULL, FILE_BEGIN) && SetEndOfFile(pf);
+        if (pf != INVALID_HANDLE_VALUE) CloseHandle(pf);
+        if (!ok) { DeleteFileW(part); e->fast = 0; memset(e->pmap, 0, (size_t)e->pn); return -1; } }
+    miss = pc_missing(e); pc_save(e, mp);
+    llog("%s: quick update%s, %lld KB to download", e->p, resumed ? " goes on" : "", miss >> 10);
+    return miss;
+}
+static int rd_at(HANDLE h, LONGLONG at, void *b, DWORD n) { LARGE_INTEGER z; DWORD g; z.QuadPart = at; return SetFilePointerEx(h, z, NULL, FILE_BEGIN) && ReadFile(h, b, n, &g, NULL) && g == n; }
+static int wr_at(HANDLE h, LONGLONG at, const void *b, DWORD n) { LARGE_INTEGER z; DWORD g; z.QuadPart = at; return SetFilePointerEx(h, z, NULL, FILE_BEGIN) && WriteFile(h, b, n, &g, NULL) && g == n; }
+/* build 43: all changed pieces are in "<pak>.new". 1 = the pak is the new version, 0 = not possible now (try again), -1 = the long way */
+static int pc_apply(FileEnt *e) {
+    wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8], cp[MAX_PATH * 2]; pc_paths(e, fp, part, mp);
+    if (!rec_load(e, fp)) return -1;
+    int n = e->pn, k = 0, r = -1; uint32_t (*st)[8] = malloc((size_t)n * 32), cur[8]; unsigned char *buf = malloc(PC_M), dig[32]; char h[65] = ""; LARGE_INTEGER z;
+    while (k < n && pc_same(e, k)) k++;
+    if (k > g_rec.n - 1) k = g_rec.n - 1; if (k > n - 1) k = n - 1;                  /* the first piece that is not as it was */
+    SetFileAttributesW(fp, FILE_ATTRIBUTE_NORMAL);
+    HANDLE o = CreateFileW(fp, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL), w = CreateFileW(part, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (o == INVALID_HANDLE_VALUE) { llog("%s: can't be opened for the update (error %lu)", e->p, GetLastError()); r = 0; goto out; }
+    if (w == INVALID_HANDLE_VALUE || !st || !buf) goto out;
+    memcpy(st, g_rec.st, (size_t)(k + 1) * 32); memcpy(cur, st[k], 32);
+    for (int i = k; i < n; i++) { DWORD l = (DWORD)pc_len(e, i);
+        if (!rd_at(pc_same(e, i) ? o : w, (LONGLONG)i * PC_M, buf, l)) goto out;
+        memcpy(st[i], cur, 32);
+        if (i < n - 1) g_s256(cur, buf, l / 64); else { s256_end(cur, buf, l, e->s, dig); hex_of(dig, 32, h); } }
+    if (strcmp(h, e->h2)) { llog("%s: quick update doesn't give the signed file, the long way", e->p); goto out; }
+    /* it is the file the owner signed: now - and only now - into the pak. What was remembered about the old one goes first. */
+    z.QuadPart = e->s;
+    if (e->s > g_rec.s && (!SetFilePointerEx(o, z, NULL, FILE_BEGIN) || !SetEndOfFile(o))) { llog("%s: no room to grow (error %lu)", e->p, GetLastError()); goto out; }
+    rec_delete(); swprintf(cp, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(cp);
+    for (int i = k; i < n; i++) { DWORD l = (DWORD)pc_len(e, i);
+        if (!pc_same(e, i) && (!rd_at(w, (LONGLONG)i * PC_M, buf, l) || !wr_at(o, (LONGLONG)i * PC_M, buf, l))) { llog("%s: couldn't be written (error %lu)", e->p, GetLastError()); goto out; } }
+    if (e->s < g_rec.s && (!SetFilePointerEx(o, z, NULL, FILE_BEGIN) || !SetEndOfFile(o))) goto out;
+    if (!FlushFileBuffers(o)) goto out;
+    r = 1;
+out:
+    if (o != INVALID_HANDLE_VALUE) CloseHandle(o); if (w != INVALID_HANDLE_VALUE) CloseHandle(w);
+    if (r == 1) { rec_save(e, fp, e->pw, st, n); DeleteFileW(mp); DeleteFileW(part); llog("%s: quick update done, signed SHA-256 matches", e->p); }
+    free(st); free(buf);
+    return r;
 }
 /* the bytes still to download, or -1 = the normal download (no piece list, a normal download is under way, or most of it is new) */
 static LONGLONG pc_plan(FileEnt *e) {
@@ -593,12 +767,9 @@ static LONGLONG pc_plan(FileEnt *e) {
             if (!_wcsicmp(src[ns], fp)) continue;
             tot += ((LONGLONG)fd.nFileSizeHigh << 32) | fd.nFileSizeLow; ns++; } while (FindNextFileW(h, &fd)); FindClose(h); } }
     if (!ns) { free(src); return -1; }                                               /* a first install: the normal download, 6 at once */
-    int n = (int)((e->s + PC_M - 1) / PC_M); size_t wn = (size_t)n * 16, got = 0;
-    unsigned char *w = malloc(wn), d[32]; wchar_t cu[64]; swprintf(cu, 64, L"/%hs.pc", e->h);
-    HINTERNET r = w ? open_req_host(g_cdn, cu, 0, (LONGLONG)wn - 1) : NULL;
-    if (r && (status_code(r) == 206 || status_code(r) == 200)) { DWORD k; while (got < wn && WinHttpReadData(r, w + got, (DWORD)(wn - got), &k) && k) got += k; }
-    if (r) WinHttpCloseHandle(r);
-    if (got != wn) { llog("%s: no piece list (%d of %d bytes)", e->p, (int)got, (int)wn); free(w); free(src); return -1; }
+    int n = (int)((e->s + PC_M - 1) / PC_M); size_t wn = (size_t)n * 16;
+    unsigned char *w = malloc(wn), d[32];
+    if (!w || !pc_fetch(e, w, wn)) { free(w); free(src); return -1; }
     sha256_buf(w, wn, d);
     e->pw = w; e->pn = n; memcpy(e->pid, d, 16); e->pmap = calloc((size_t)n, 1);
     if (!e->pmap) { free(src); pc_free(e); return -1; }
@@ -608,6 +779,8 @@ static LONGLONG pc_plan(FileEnt *e) {
         fclose(f);
         if (ok) { free(src); LONGLONG m = pc_missing(e); llog("%s: piece update goes on, %lld MB to download", e->p, m >> 20); return m; }
         memset(e->pmap, 0, (size_t)n); }
+    { LONGLONG m = pc_plan_fast(e, fp); if (m >= 0) { free(src); return m; } }       /* build 43 */
+    { wchar_t np[MAX_PATH * 2 + 16]; swprintf(np, MAX_PATH * 2 + 16, L"%ls.new", fp); DeleteFileW(np); wcscat(np, L".pcmap"); DeleteFileW(np); }
     HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
     LARGE_INTEGER z; z.QuadPart = e->s;
     if (pf == INVALID_HANDLE_VALUE || !SetFilePointerEx(pf, z, NULL, FILE_BEGIN) || !SetEndOfFile(pf)) {    /* (not enough room: the normal way says so) */
@@ -754,6 +927,12 @@ static int download_file(FileEnt *e) {
     LONGLONG have = 0, mt; int from_cdn = 0;
     if (e->pmap) {                                           /* build 40: only the pieces this PC doesn't have */
         int pr = pc_download(e, url);
+        if (pr == 1 && e->fast) {                            /* build 43: the quick way */
+            pr = pc_apply(e);
+            if (pr == 1) { pc_free(e); e->need = 0; return 1; }
+            if (pr < 0) { LONGLONG m; rec_delete(); pc_drop(e); m = pc_plan(e);      /* it didn't work out: the pieces the long way */
+                if (m >= 0) { InterlockedExchangeAdd64(&g_total, m); pr = pc_download(e, url); } }
+        }
         if (pr == 0) return 0;
         if (pr == 1) goto check;
         InterlockedExchangeAdd64(&g_total, e->s);            /* (the normal download after all: the bar counts the whole file) */
@@ -802,10 +981,12 @@ static int download_file(FileEnt *e) {
     }
 check:;
     char h[65];
-    if (!g_signed || !sha256_file(part, h, 0) || strcmp(h, e->h2)) { if (e->pmap) { llog("%s: pieces put together but the file doesn't match", e->p); e->pc = 0; } pc_drop(e); DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
-    pc_free(e);
+    if (!g_signed || !sha256_big(e, part, h, 0) || strcmp(h, e->h2)) { if (e->pmap) { llog("%s: pieces put together but the file doesn't match", e->p); e->pc = 0; } pc_drop(e); DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
+    unsigned char *pw = e->pw; e->pw = NULL; pc_free(e);
     SetFileAttributesW(fp, FILE_ATTRIBUTE_NORMAL);
-    if (!MoveFileExW(part, fp, MOVEFILE_REPLACE_EXISTING)) return 0;
+    if (!MoveFileExW(part, fp, MOVEFILE_REPLACE_EXISTING)) { free(pw); return 0; }
+    if (g_hst) rec_save(e, fp, pw, g_hst, g_hstn);           /* build 43: what this check found out, for the next update */
+    free(pw);
     e->need = 0;
     return 1;
 }
@@ -3072,7 +3253,7 @@ static void uninstall_game(HWND h) {
         wchar_t p[MAX_PATH * 2];
         g_installed_once = 0; g_auto_retry = 0; g_unin_left = r == 2;
         swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base); DeleteFileW(p);
-        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p);
+        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p); rec_delete();
         free(g_cache); g_cache = NULL; g_ncache = 0;
         g_total = 0; g_done = 0; g_speed = 0; InterlockedExchange(&g_play_pending, 0);
         InterlockedExchange(&g_rescan, 1);

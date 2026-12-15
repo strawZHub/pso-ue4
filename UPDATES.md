@@ -2,6 +2,25 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-15 16:27 UTC - 1.6.4 list (`PSO-FILES-164`) - version 29 - 114 entries
+
+Launcher build 43 (see the entry below). This log has no entries for versions 23 to 28 (2026-12-14 and 2026-12-15: game updates, and the code-signed copy of launcher build 42), so the lines below are every difference from version 22.
+- CHANGED `@launcher` - 1,815,328 bytes - sha256 `b7d1b9c8701b3168c6ad5b2b93cfcf259ee2eaae48fb49345832fa49ce51af46`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 5,253,005,148 bytes - sha256 `6197204ec5d39c24c6a8f2d4f97438206cd542b37232b3b44fc788790b5a77a3`
+- REMOVED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_4_P.pak`
+- REMOVED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor_5_P.pak`
+
+Signed list SHA-256: `5bbe14c73a30da621f22c1130946b32dddde425dc889e584d50930aaa9f27f26`
+Signature: `8d4efa135e3c1fa0a521c33ea4d7b9f0f0363db28bd91be22905f539ef9a9e64f23c3886c7319e8fb5123ca5324f6a65a9169f9f3f97d185e074b52f461f7fe6`
+
+## 2026-12-15 16:27 UTC - version 66 - 116 entries
+
+Launcher build 43: quick updates of the one game pak. After a full check the launcher remembers what it found out (`files164.pieces`), so the next update downloads and writes only the changed pieces instead of reading the whole pak twice. The pak's SHA-256 from the signed list is still worked out and must match before the pak is touched. Code-signed, like the second copy of build 42 (version 65, no entry here). Game files unchanged.
+- CHANGED `@launcher` - 1,815,328 bytes - sha256 `b7d1b9c8701b3168c6ad5b2b93cfcf259ee2eaae48fb49345832fa49ce51af46`
+
+Signed list SHA-256: `5011207aad13beeec2fb85b901f90503a0d77b3f4d68e5e2dcc88403fdd63b45`
+Signature: `e1d5497a2c7313f4f83b3538231e1d1b11b2776bf4701fd7ffb0901758961baf879e6aeb9a780b7564a9b4747a7eddd70d1e3159ce681e5defe28921b6dfa4bd`
+
 ## 2026-12-14 12:22 UTC - 1.6.4 list (`PSO-FILES-164`) - version 22 - 116 entries
 
 Launcher build 42 (see the entry below); launchers on build 36 to 40 update themselves to it. This log has no entries for versions 20 and 21 (2026-12-14: the game's add-on paks became part of the one main pak, which launchers from build 40 on update in small pieces), so the lines below are every difference from version 19.
