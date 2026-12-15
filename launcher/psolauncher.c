@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 43          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 44          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -119,6 +119,21 @@ static void set_status(int st, const wchar_t *fmt, ...) {
     if (fmt) { va_list ap; va_start(ap, fmt); _vsnwprintf(g_status, 255, fmt, ap); va_end(ap); g_status[255] = 0; }
     LeaveCriticalSection(&g_cs);
     PostMessage(g_wnd, WM_REFRESH, 3, 0);      /* 3 = state / status line */
+}
+
+/* build 44: how far a long look at the game files is and about how long it still takes (from the speed so far; from = where this run began) */
+static const wchar_t *g_ckstep = L"";
+static void check_show(LONGLONG done, LONGLONG total, LONGLONG from, ULONGLONG t0) {
+    static ULONGLONG last; ULONGLONG now = GetTickCount64(); wchar_t left[64] = L"";
+    if (total <= 0 || (now - last < 500 && done < total)) return;
+    last = now;
+    if (now - t0 >= 3000 && done > from) { double s = (double)(total - done) * (double)(now - t0) / 1000.0 / (double)(done - from);
+        if (s < 60) swprintf(left, 64, L" - less than 1 min left"); else swprintf(left, 64, L" - about %d min left", (int)(s / 60 + 0.5)); }
+    set_status(-1, L"Checking game files%ls... %d%%%ls\n%ls", g_ckstep, (int)(done * 100 / total), left,
+        g_installed_once ? L"First check after an update - don't close the launcher." : L"Don't close the launcher.");
+#ifdef PSO_SHOT
+    if (!g_wnd) wprintf(L"  [%ls]\n", g_status);
+#endif
 }
 
 /* ------------------------------------------------------------ HTTP (HTTPS, certificate checked by Windows) */
@@ -329,12 +344,11 @@ static int sha256_file(const wchar_t *path, char out[65], int show) {
     BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0);
     unsigned char *buf = (unsigned char *)malloc(1 << 20); DWORD got; LONGLONG tot = 0, size, mt;   /* (own buffer: files are checked by several threads) */
     if (!buf) { BCryptDestroyHash(h); BCryptCloseAlgorithmProvider(alg, 0); CloseHandle(f); return 0; }
-    file_info(path, &size, &mt);
+    file_info(path, &size, &mt); ULONGLONG t0 = GetTickCount64();
     while (ReadFile(f, buf, 1 << 20, &got, NULL) && got) {
         BCryptHashData(h, buf, got, 0);
         tot += got;
-        if (show && size > (64 << 20) && (tot & ((64 << 20) - 1)) < got)
-            set_status(-1, L"Checking game files... %d%%", (int)(tot * 100 / size));
+        if (show && size > (64 << 20)) check_show(tot, size, 0, t0);
     }
     free(buf);
     BCryptFinishHash(h, dig, 32, 0);
@@ -509,7 +523,7 @@ static int rec_load(const FileEnt *e, const wchar_t *fp) {      /* 1 = g_rec is 
     fclose(f);
     return ok;
 }
-static int pc_fetch(const FileEnt *e, unsigned char *w, size_t wn) {      /* the file's piece list from Cloudflare */
+static int pc_fetch1(const FileEnt *e, unsigned char *w, size_t wn) {      /* the file's piece list from Cloudflare */
     wchar_t cu[64]; size_t got = 0; HINTERNET r; swprintf(cu, 64, L"/%hs.pc", e->h);
     r = g_cdn[0] ? open_req_host(g_cdn, cu, 0, (LONGLONG)wn - 1) : NULL;
     if (r && (status_code(r) == 206 || status_code(r) == 200)) { DWORD k; while (got < wn && WinHttpReadData(r, w + got, (DWORD)(wn - got), &k) && k) got += k; }
@@ -517,6 +531,7 @@ static int pc_fetch(const FileEnt *e, unsigned char *w, size_t wn) {      /* the
     if (got != wn) llog("%s: no piece list (%d of %d bytes)", e->p, (int)got, (int)wn);
     return got == wn;
 }
+static int pc_fetch(const FileEnt *e, unsigned char *w, size_t wn) { for (int t = 0; t < 3; t++) { if (t) Sleep(1000); if (pc_fetch1(e, w, wn)) return 1; } return 0; }
 /* fp has just proven to be the signed file: keep what the check found out (pw = its piece list, NULL = fetch it) */
 static void rec_save(const FileEnt *e, const wchar_t *fp, const unsigned char *pw, uint32_t (*st)[8], int n) {
     wchar_t rp[MAX_PATH * 2]; LONGLONG s, mt; unsigned char *own = NULL; FILE *f; int ok;
@@ -528,6 +543,25 @@ static void rec_save(const FileEnt *e, const wchar_t *fp, const unsigned char *p
         if (fclose(f) || !ok) DeleteFileW(rp); }
     free(own);
 }
+/* build 44: a check that was stopped (launcher closed, PC restarted) goes on where it was: every 3 s the states so far are kept in
+ * "files164.check", good only for this file with this size and time stamp and this signed hash. */
+static void ck_path(wchar_t *o) { swprintf(o, MAX_PATH * 2, L"%ls\\files164.check", g_base); }
+static void ck_delete(void) { wchar_t cp[MAX_PATH * 2]; ck_path(cp); DeleteFileW(cp); }
+static void ck_save(const FileEnt *e, const wchar_t *path, LONGLONG s, LONGLONG mt, int cnt) {
+    wchar_t cp[MAX_PATH * 2]; FILE *f; ck_path(cp); if (!(f = _wfopen(cp, L"wb"))) return;
+    fprintf(f, "PSOCK1|%lld|%lld|%d|%s|%ls\n", s, mt, cnt, e->h2, wcsrchr(path, L'\\') + 1);
+    int ok = fwrite(g_hst, 32, (size_t)cnt, f) == (size_t)cnt; if (fclose(f) || !ok) DeleteFileW(cp);
+}
+static int ck_load(const FileEnt *e, const wchar_t *path, LONGLONG s, LONGLONG mt, int n) {      /* how many states (the last one = where to go on) */
+    wchar_t cp[MAX_PATH * 2]; char line[700], want[700]; LONGLONG a, b; int cnt = 0; FILE *f; ck_path(cp);
+    if (!(f = _wfopen(cp, L"rb"))) return 0;
+    if (fgets(line, sizeof line, f) && sscanf(line, "PSOCK1|%lld|%lld|%d|", &a, &b, &cnt) == 3 && cnt > 0 && cnt <= n) {
+        snprintf(want, sizeof want, "PSOCK1|%lld|%lld|%d|%s|%ls\n", s, mt, cnt, e->h2, wcsrchr(path, L'\\') + 1);
+        if (strcmp(line, want) || fread(g_hst, 32, (size_t)cnt, f) != (size_t)cnt) cnt = 0;
+    } else cnt = 0;
+    fclose(f);
+    return cnt;
+}
 /* SHA-256 of a whole file as sha256_file; for a pak with a piece list it also leaves the states in g_hst */
 static int sha256_big(const FileEnt *e, const wchar_t *path, char out[65], int show) {
     free(g_hst); g_hst = NULL; g_hstn = 0;
@@ -537,14 +571,24 @@ static int sha256_big(const FileEnt *e, const wchar_t *path, char out[65], int s
     f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
     if (f == INVALID_HANDLE_VALUE) return 0;
     n = (int)((s + PC_M - 1) / PC_M); g_hst = malloc((size_t)n * 32); buf = malloc(PC_M); memcpy(h, S256_IV, 32);
+    ULONGLONG t0 = GetTickCount64(), sv = t0; int from = g_hst && buf ? ck_load(e, path, s, mt, n) - 1 : -1;
+    if (from > 0) { LARGE_INTEGER z; z.QuadPart = (LONGLONG)from * PC_M;
+        if (SetFilePointerEx(f, z, NULL, FILE_BEGIN)) { i = from; at = z.QuadPart; memcpy(h, g_hst[i], 32); llog("%s: the check goes on at %d%%", e->p, (int)(at * 100 / s)); } else from = 0; }
+    else from = 0;
+again:
     while (g_hst && buf && i < n) { DWORD want = (DWORD)(s - at < PC_M ? s - at : PC_M);
         if (!ReadFile(f, buf, want, &got, NULL) || got != want) break;
         memcpy(g_hst[i], h, 32); at += got; i++;
+        if (GetTickCount64() - sv >= 3000) { ck_save(e, path, s, mt, i); sv = GetTickCount64(); }
         if (i < n) g_s256(h, buf, got / 64); else s256_end(h, buf, got, s, dig);
-        if (show && !(i & 63)) set_status(-1, L"Checking game files... %d%%", (int)(at * 100 / s)); }
+        if (show) check_show(at, s, (LONGLONG)from * PC_M, t0); }
+    if (i == n) { hex_of(dig, 32, out); ck_delete();
+        LARGE_INTEGER z; z.QuadPart = 0;
+        if (from > 0 && strcmp(out, e->h2) && SetFilePointerEx(f, z, NULL, FILE_BEGIN)) {      /* not the signed file after going on: look at all of it before saying so */
+            llog("%s: checking again from the start", e->p); from = i = 0; at = 0; memcpy(h, S256_IV, 32); t0 = GetTickCount64(); goto again; } }
     free(buf); CloseHandle(f);
     if (i != n) { free(g_hst); g_hst = NULL; return 0; }
-    g_hstn = n; hex_of(dig, 32, out);
+    g_hstn = n;
     return 1;
 }
 
@@ -563,9 +607,9 @@ static LONGLONG check_files(void) {
                 if (g_cache[k].s == s && g_cache[k].mt == mt && !strcmp(g_cache[k].p, e->p)) { known = g_cache[k].h; break; }
             char h[65];
             if (known) e->need = strcmp(known, e->h2) != 0;
-            else if (sha256_big(e, fp, h, 1)) { e->need = strcmp(h, e->h2) != 0; if (!e->need && g_hst && g_signed) rec_save(e, fp, NULL, g_hst, g_hstn); }      /* build 43: and remember it for the next update */
+            else if (g_ckstep = L"", sha256_big(e, fp, h, 1)) { e->need = strcmp(h, e->h2) != 0; if (!e->need && g_hst && g_signed) rec_save(e, fp, NULL, g_hst, g_hstn); }      /* build 43: and remember it for the next update */
         }
-        if (e->need) { LONGLONG m = pc_plan(e); need += m >= 0 ? m : e->s; }      /* build 40: only what this PC doesn't have yet */
+        if (e->need) { LONGLONG m = pc_plan(e); need += m > 0 ? m : m == 0 ? 1 : e->s; }      /* build 40: only what this PC doesn't have yet */
         else pc_free(e);
     }
     return need;
@@ -626,26 +670,35 @@ static DWORD WINAPI par_thread(LPVOID u) {
     free(buf);
     return 0;
 }
-static void par_save(const wchar_t *prog, LONGLONG size, ParSeg *sg, int n) {
+static void par_save(const wchar_t *prog, const FileEnt *e, ParSeg *sg, int n) {
     FILE *f = _wfopen(prog, L"w"); if (!f) return;
-    fprintf(f, "%lld %d\n", size, n);
+    fprintf(f, "%lld %d %s\n", e->s, n, e->h);              /* (build 44: and which version) */
     for (int i = 0; i < n; i++) fprintf(f, "%lld %lld %lld\n", sg[i].start, sg[i].end, (LONGLONG)sg[i].done);
     fclose(f);
+}
+/* what "<file>.part.prog" says: how many pieces (0 = nothing usable), the size it is for; *mine = it is for this version of the file */
+static int par_load(const wchar_t *prog, const FileEnt *e, ParSeg *sg, LONGLONG *sz, int *mine) {
+    char line[128] = "", sha[64] = ""; int k = 0, n = 0; FILE *pf = _wfopen(prog, L"r"); *sz = 0; *mine = 0;
+    if (!pf) return 0;
+    if (fgets(line, sizeof line, pf) && sscanf(line, "%lld %d %63s", sz, &k, sha) >= 2 && k > 0 && k <= PAR_N) {
+        for (n = 0; n < k; n++) { LONGLONG a, b, d; if (fscanf(pf, "%lld %lld %lld", &a, &b, &d) != 3 || a < 0 || b > *sz || a > b || d < 0 || d > b - a) break; sg[n].start = a; sg[n].end = b; sg[n].done = d; }
+        if (n != k) n = 0; }
+    fclose(pf);
+    *mine = *sz == e->s && (!sha[0] || !strcmp(sha, e->h));
+    return n;
 }
 /* 1 = done (the .part is complete), 0 = not finished (try again later), -1 = the server doesn't send pieces */
 static int download_parallel(FileEnt *e, const wchar_t *url, const wchar_t *part, const wchar_t *curl) {
     wchar_t prog[MAX_PATH * 2 + 8]; swprintf(prog, MAX_PATH * 2 + 8, L"%ls.prog", part);
     ParSeg sg[PAR_N]; memset(sg, 0, sizeof sg); int n = 0;
     LONGLONG have = 0, mt; int have_part = file_info(part, &have, &mt);
-    FILE *pf = _wfopen(prog, L"r");                          /* pieces from last time? */
-    if (pf) { LONGLONG sz = 0; int k = 0;
-        if (fscanf(pf, "%lld %d", &sz, &k) == 2 && sz == e->s && k > 0 && k <= PAR_N && have_part && have == e->s) {
-            for (n = 0; n < k; n++) { LONGLONG a, b, d; if (fscanf(pf, "%lld %lld %lld", &a, &b, &d) != 3 || a < 0 || b > sz || a > b || d < 0 || d > b - a) break; sg[n].start = a; sg[n].end = b; sg[n].done = d; }
-            if (n != k) n = 0; }
-        fclose(pf); }
+    wchar_t mp[MAX_PATH * 2 + 8], sc[MAX_PATH * 2 + 8]; swprintf(mp, MAX_PATH * 2 + 8, L"%ls.pcmap", part); swprintf(sc, MAX_PATH * 2 + 8, L"%ls.pcscan", part);
+    LONGLONG psz; int mine, pf = GetFileAttributesW(prog) != INVALID_FILE_ATTRIBUTES || GetFileAttributesW(mp) != INVALID_FILE_ATTRIBUTES || GetFileAttributesW(sc) != INVALID_FILE_ATTRIBUTES;   /* pieces from last time? */
+    n = par_load(prog, e, sg, &psz, &mine); if (!mine || !have_part || have != e->s) { n = 0; memset(sg, 0, sizeof sg); }
     if (!n && have_part && have == e->s && !pf) return 1;    /* a complete .part from before: the hash check decides */
     if (!n) {                                                /* new (or an old one-connection .part: keep what it has) */
-        LONGLONG from = (have_part && have < e->s) ? have : 0, rest = e->s - from;
+        DeleteFileW(mp); DeleteFileW(sc);
+        LONGLONG from = (have_part && have < e->s && !pf) ? have : 0, rest = e->s - from;
         HANDLE f = CreateFileW(part, GENERIC_WRITE, 0, NULL, from ? OPEN_ALWAYS : CREATE_ALWAYS, 0, NULL);
         if (f == INVALID_HANDLE_VALUE) return 0;
         LARGE_INTEGER z; z.QuadPart = e->s; SetFilePointerEx(f, z, NULL, FILE_BEGIN); SetEndOfFile(f); CloseHandle(f);   /* the whole size now: the pieces write into it */
@@ -654,17 +707,15 @@ static int download_parallel(FileEnt *e, const wchar_t *url, const wchar_t *part
         g_done += from;
     }
     for (int i = 0; i < n; i++) { sg[i].url = url; sg[i].part = part; sg[i].curl = curl; g_done += sg[i].done; }
-    par_save(prog, e->s, sg, n);
+    par_save(prog, e, sg, n);
     HANDLE th[PAR_N]; int nt = 0;
     for (int i = 0; i < n; i++) if (sg[i].done < sg[i].end - sg[i].start) { th[nt] = CreateThread(NULL, 0, par_thread, &sg[i], 0, NULL); if (th[nt]) nt++; } else sg[i].ok = 1;
-    while (nt && WaitForMultipleObjects(nt, th, TRUE, 1000) == WAIT_TIMEOUT) par_save(prog, e->s, sg, n);
+    while (nt && WaitForMultipleObjects(nt, th, TRUE, 1000) == WAIT_TIMEOUT) par_save(prog, e, sg, n);
     for (int i = 0; i < nt; i++) CloseHandle(th[i]);
-    par_save(prog, e->s, sg, n);
+    par_save(prog, e, sg, n);
     int all = 1, nopieces = 0; for (int i = 0; i < n; i++) { if (!sg[i].ok) all = 0; if (sg[i].fail) nopieces = 1; }
     if (nopieces) { DeleteFileW(prog); DeleteFileW(part); return -1; }
-    if (!all) return 0;
-    DeleteFileW(prog);
-    return 1;
+    return all;                                              /* (build 44: the .prog stays until the hash check is through, so a restart in between loses nothing) */
 }
 
 /* ---- build 40: ONE game pak, updates are small downloads (owner 2026-12-13: "like the original game, 1 pak and updates are
@@ -686,11 +737,38 @@ static void pc_save(const FileEnt *e, const wchar_t *mp) {
 }
 static void pc_drop(FileEnt *e) {                           /* back to the normal download (nothing of the pieces is kept) */
     wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8]; pc_paths(e, fp, part, mp);
+    wchar_t x[MAX_PATH * 2 + 8]; swprintf(x, MAX_PATH * 2 + 8, L"%ls.pcscan", part); DeleteFileW(x);
     DeleteFileW(mp); DeleteFileW(part); pc_free(e);
 }
 static int pc_same(const FileEnt *e, int i) {               /* build 43: this piece of the new version is the one the installed pak has in the same place */
     LONGLONG o = g_rec.s - (LONGLONG)i * PC_M; if (o > PC_M) o = PC_M;
     return i < g_rec.n && o == pc_len(e, i) && !memcmp(g_rec.pw + (size_t)i * 16, e->pw + (size_t)i * 16, 16);
+}
+static int rd_at(HANDLE h, LONGLONG at, void *b, DWORD n) { LARGE_INTEGER z; DWORD g; z.QuadPart = at; return SetFilePointerEx(h, z, NULL, FILE_BEGIN) && ReadFile(h, b, n, &g, NULL) && g == n; }
+static int wr_at(HANDLE h, LONGLONG at, const void *b, DWORD n) { LARGE_INTEGER z; DWORD g; z.QuadPart = at; return SetFilePointerEx(h, z, NULL, FILE_BEGIN) && WriteFile(h, b, n, &g, NULL) && g == n; }
+/* build 44: the owner published while a download was under way: what is already in the .part (or .new) stays. Every piece it holds is
+ * compared with the NEW piece list, in place; only the others are downloaded. all = look at every piece, not just the ones it is
+ * known to hold. Returns how many pieces could stay (they are then in pmap and in the map file). */
+static int pc_salvage(FileEnt *e, const wchar_t *part, const wchar_t *mp, int all) {
+    unsigned char *cand = calloc((size_t)e->pn, 1), *buf = malloc(PC_M), d[32]; wchar_t prog[MAX_PATH * 2 + 8]; int kept = 0, total = 0, at = 0; FILE *f;
+    swprintf(prog, MAX_PATH * 2 + 8, L"%ls.prog", part);
+    if (!cand || !buf) { free(cand); free(buf); return 0; }
+    if (all) memset(cand, 1, (size_t)e->pn);
+    else {
+        ParSeg sg[PAR_N]; LONGLONG sz; int mine, n; memset(sg, 0, sizeof sg); n = par_load(prog, e, sg, &sz, &mine);
+        for (int k = 0; k < n; k++) for (int i = (int)((sg[k].start + PC_M - 1) / PC_M); i < e->pn && (LONGLONG)i * PC_M + pc_len(e, i) <= sg[k].start + sg[k].done; i++) cand[i] = 1;
+        if (!n && (f = _wfopen(mp, L"rb"))) { unsigned char id[16]; if (fread(id, 1, 16, f) == 16 && fread(cand, 1, (size_t)e->pn, f)) {} fclose(f); } }
+    for (int i = 0; i < e->pn; i++) { if (e->pmap[i]) cand[i] = 0; total += cand[i] != 0; }
+    HANDLE h = total ? CreateFileW(part, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL) : INVALID_HANDLE_VALUE; LARGE_INTEGER z; z.QuadPart = e->s;
+    if (h != INVALID_HANDLE_VALUE) { ULONGLONG t0 = GetTickCount64();
+        if (SetFilePointerEx(h, z, NULL, FILE_BEGIN) && SetEndOfFile(h))
+            for (int i = 0; i < e->pn; i++) if (cand[i]) { DWORD l = (DWORD)pc_len(e, i);
+                if (rd_at(h, (LONGLONG)i * PC_M, buf, l) && sha256_buf(buf, l, d) && !memcmp(d, e->pw + (size_t)i * 16, 16)) { e->pmap[i] = 1; kept++; }
+                check_show(++at, total, 0, t0); }
+        CloseHandle(h); }
+    free(cand); free(buf);
+    if (kept) { pc_save(e, mp); DeleteFileW(prog); llog(all ? "%s: not the signed file: %d of %d MB are right and stay" : "%s: a new version came out: %d of %d MB downloaded before can stay", e->p, kept, total); }
+    return kept;
 }
 /* build 43: the quick way - the changed pieces go into "<pak>.new" (a sparse file: it takes only their room), the pak itself is
  * not read. Returns the bytes to download, or -1 = the long way (no record of this pak, or too much is new). */
@@ -704,7 +782,7 @@ static LONGLONG pc_plan_fast(FileEnt *e, const wchar_t *fp) {
     if ((f = _wfopen(mp, L"rb"))) { unsigned char id[16], *m = malloc((size_t)e->pn);  /* from last time? */
         resumed = m && fread(id, 1, 16, f) == 16 && !memcmp(id, e->pid, 16) && fread(m, 1, (size_t)e->pn, f) == (size_t)e->pn && file_info(part, &have, &mt) && have == e->s;
         fclose(f); if (resumed) for (int i = 0; i < e->pn; i++) e->pmap[i] |= m[i];
-        free(m); }
+        free(m); if (!resumed) resumed = pc_salvage(e, part, mp, 0) > 0; }
     if (!resumed) {
         HANDLE pf = CreateFileW(part, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL); LARGE_INTEGER z; z.QuadPart = e->s;
         int ok = pf != INVALID_HANDLE_VALUE && DeviceIoControl(pf, 0x000900C4 /* FSCTL_SET_SPARSE */, NULL, 0, NULL, 0, &k, NULL) && SetFilePointerEx(pf, z, NULL, FILE_BEGIN) && SetEndOfFile(pf);
@@ -714,8 +792,6 @@ static LONGLONG pc_plan_fast(FileEnt *e, const wchar_t *fp) {
     llog("%s: quick update%s, %lld KB to download", e->p, resumed ? " goes on" : "", miss >> 10);
     return miss;
 }
-static int rd_at(HANDLE h, LONGLONG at, void *b, DWORD n) { LARGE_INTEGER z; DWORD g; z.QuadPart = at; return SetFilePointerEx(h, z, NULL, FILE_BEGIN) && ReadFile(h, b, n, &g, NULL) && g == n; }
-static int wr_at(HANDLE h, LONGLONG at, const void *b, DWORD n) { LARGE_INTEGER z; DWORD g; z.QuadPart = at; return SetFilePointerEx(h, z, NULL, FILE_BEGIN) && WriteFile(h, b, n, &g, NULL) && g == n; }
 /* build 43: all changed pieces are in "<pak>.new". 1 = the pak is the new version, 0 = not possible now (try again), -1 = the long way */
 static int pc_apply(FileEnt *e) {
     wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8], cp[MAX_PATH * 2]; pc_paths(e, fp, part, mp);
@@ -749,50 +825,77 @@ out:
     return r;
 }
 /* the bytes still to download, or -1 = the normal download (no piece list, a normal download is under way, or most of it is new) */
+static int pc_begin(FileEnt *e) {                            /* the piece list of this version; nothing there yet */
+    int n = (int)((e->s + PC_M - 1) / PC_M); size_t wn = (size_t)n * 16; unsigned char *w = malloc(wn), d[32]; pc_free(e);
+    if (!w || !pc_fetch(e, w, wn)) { free(w); return 0; }
+    sha256_buf(w, wn, d); e->pw = w; e->pn = n; memcpy(e->pid, d, 16); e->pmap = calloc((size_t)n, 1);
+    if (!e->pmap) { pc_free(e); return 0; }
+    return 1;
+}
+/* build 44: how far the look through this PC's paks is ("<file>.part.pcscan"): the piece list, the paks (size, time), the place, the pieces found */
+static int scan_io(const FileEnt *e, const wchar_t *sc, const LONGLONG *id, int ns, int *s, LONGLONG *off, int save) {
+    FILE *f = _wfopen(sc, save ? L"wb" : L"rb"); unsigned char p[16]; LONGLONG q[128]; int k = 0, ok; if (!f) return 0;
+    if (save) { ok = fwrite(e->pid, 16, 1, f) && fwrite(&ns, 4, 1, f) && fwrite(id, 16, (size_t)ns, f) == (size_t)ns && fwrite(s, 4, 1, f) && fwrite(off, 8, 1, f) && fwrite(e->pmap, 1, (size_t)e->pn, f) == (size_t)e->pn;
+        if (fclose(f) || !ok) DeleteFileW(sc); return ok; }
+    ok = fread(p, 16, 1, f) && !memcmp(p, e->pid, 16) && fread(&k, 4, 1, f) && k == ns && fread(q, 16, (size_t)ns, f) == (size_t)ns && !memcmp(q, id, (size_t)ns * 16)
+        && fread(s, 4, 1, f) && fread(off, 8, 1, f) && *s >= 0 && *s < ns && *off >= 0 && !(*off % PC_M) && fread(e->pmap, 1, (size_t)e->pn, f) == (size_t)e->pn;
+    fclose(f);
+    if (!ok) { memset(e->pmap, 0, (size_t)e->pn); *s = 0; *off = 0; }
+    return ok;
+}
 static LONGLONG pc_plan(FileEnt *e) {
     pc_free(e);
     if (!e->pc || !g_signed || !g_cdn[0] || e->s <= 0) return -1;
     wchar_t fp[MAX_PATH * 2], part[MAX_PATH * 2], mp[MAX_PATH * 2 + 8], prog[MAX_PATH * 2 + 8], dir[MAX_PATH * 2], pat[MAX_PATH * 2 + 8];
     pc_paths(e, fp, part, mp); swprintf(prog, MAX_PATH * 2 + 8, L"%ls.prog", part);
-    if (GetFileAttributesW(prog) != INVALID_FILE_ATTRIBUTES) return -1;              /* a 6-piece download is half done: let it finish */
+    int stale = 0;
+    if (GetFileAttributesW(prog) != INVALID_FILE_ATTRIBUTES) { ParSeg sg[PAR_N]; LONGLONG psz; int mine; par_load(prog, e, sg, &psz, &mine);
+        if (mine) return -1;                                                         /* a 6-piece download is half done: let it finish */
+        stale = 1; }                                                                 /* build 44: ... of an older version: keep what still fits */
     wcscpy(dir, fp); { wchar_t *sl = wcsrchr(dir, L'\\'); if (!sl) return -1; *sl = 0; }
     /* what this PC has to copy from: the old copy of the file, then the other .pak files in its folder */
-    wchar_t (*src)[MAX_PATH * 2] = malloc(64 * sizeof *src); int ns = 0; LONGLONG tot = 0, sz, mt;
+    wchar_t (*src)[MAX_PATH * 2] = malloc(64 * sizeof *src); int ns = 0; LONGLONG tot = 0, sz, mt, sid[128];
     if (!src) return -1;
-    if (file_info(fp, &sz, &mt)) { wcscpy(src[ns++], fp); tot += sz; }
+    if (file_info(fp, &sz, &mt)) { sid[0] = sz; sid[1] = mt; wcscpy(src[ns++], fp); tot += sz; }
     { WIN32_FIND_DATAW fd; swprintf(pat, MAX_PATH * 2 + 8, L"%ls\\*.pak", dir); HANDLE h = FindFirstFileW(pat, &fd);
       if (h != INVALID_HANDLE_VALUE) { do { size_t l = wcslen(fd.cFileName);
             if (ns >= 64 || l < 5 || _wcsicmp(fd.cFileName + l - 4, L".pak") || (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
             swprintf(src[ns], MAX_PATH * 2, L"%ls\\%ls", dir, fd.cFileName);
             if (!_wcsicmp(src[ns], fp)) continue;
-            tot += ((LONGLONG)fd.nFileSizeHigh << 32) | fd.nFileSizeLow; ns++; } while (FindNextFileW(h, &fd)); FindClose(h); } }
-    if (!ns) { free(src); return -1; }                                               /* a first install: the normal download, 6 at once */
-    int n = (int)((e->s + PC_M - 1) / PC_M); size_t wn = (size_t)n * 16;
-    unsigned char *w = malloc(wn), d[32];
-    if (!w || !pc_fetch(e, w, wn)) { free(w); free(src); return -1; }
-    sha256_buf(w, wn, d);
-    e->pw = w; e->pn = n; memcpy(e->pid, d, 16); e->pmap = calloc((size_t)n, 1);
-    if (!e->pmap) { free(src); pc_free(e); return -1; }
+            if (!file_info(src[ns], &sz, &mt)) continue;
+            sid[2 * ns] = sz; sid[2 * ns + 1] = mt; tot += sz; ns++; } while (FindNextFileW(h, &fd)); FindClose(h); } }
+    if (!ns && !stale && GetFileAttributesW(mp) == INVALID_FILE_ATTRIBUTES) { free(src); return -1; }      /* a first install: the normal download, 6 at once */
+    if (!pc_begin(e)) { free(src); return -1; }
+    int n = e->pn; unsigned char *w = e->pw, d[32]; g_ckstep = L"";
+    if (stale && pc_salvage(e, part, mp, 0)) { free(src); return pc_missing(e); }
     FILE *f = _wfopen(mp, L"rb");                                                    /* from last time? */
     if (f) { unsigned char id[16]; LONGLONG have;
         int ok = fread(id, 1, 16, f) == 16 && !memcmp(id, e->pid, 16) && fread(e->pmap, 1, (size_t)n, f) == (size_t)n && file_info(part, &have, &mt) && have == e->s;
         fclose(f);
         if (ok) { free(src); LONGLONG m = pc_missing(e); llog("%s: piece update goes on, %lld MB to download", e->p, m >> 20); return m; }
-        memset(e->pmap, 0, (size_t)n); }
+        memset(e->pmap, 0, (size_t)n);
+        if (pc_salvage(e, part, mp, 0)) { free(src); return pc_missing(e); } }       /* build 44: of an older version */
+    if (!ns) { free(src); pc_free(e); return -1; }
     { LONGLONG m = pc_plan_fast(e, fp); if (m >= 0) { free(src); return m; } }       /* build 43 */
     { wchar_t np[MAX_PATH * 2 + 16]; swprintf(np, MAX_PATH * 2 + 16, L"%ls.new", fp); DeleteFileW(np); wcscat(np, L".pcmap"); DeleteFileW(np); }
-    HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+    wchar_t sc[MAX_PATH * 2 + 8]; int s0 = 0; LONGLONG off0 = 0, done = 0; swprintf(sc, MAX_PATH * 2 + 8, L"%ls.pcscan", part);
+    int goon = file_info(part, &sz, &mt) && sz == e->s && scan_io(e, sc, sid, ns, &s0, &off0, 0);      /* build 44: the look was stopped half way */
+    if (!goon) { DeleteFileW(sc); DeleteFileW(mp); DeleteFileW(prog); }
+    for (int i = 0; i < s0; i++) done += sid[2 * i];
+    done += off0; if (goon) llog("%s: the check goes on at %d%%", e->p, (int)(done * 100 / (tot ? tot : 1)));
+    HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, goon ? OPEN_EXISTING : CREATE_ALWAYS, 0, NULL);
     LARGE_INTEGER z; z.QuadPart = e->s;
     if (pf == INVALID_HANDLE_VALUE || !SetFilePointerEx(pf, z, NULL, FILE_BEGIN) || !SetEndOfFile(pf)) {    /* (not enough room: the normal way says so) */
         if (pf != INVALID_HANDLE_VALUE) { CloseHandle(pf); DeleteFileW(part); } free(src); pc_free(e); return -1; }
-    PcKey *ks = malloc((size_t)n * sizeof(PcKey)); unsigned char *buf = malloc(PC_M); LONGLONG done = 0;
+    PcKey *ks = malloc((size_t)n * sizeof(PcKey)); unsigned char *buf = malloc(PC_M); LONGLONG from = done; ULONGLONG t0 = GetTickCount64(), sv = t0; g_ckstep = L" (1 of 2)";
     if (!ks || !buf) { free(ks); free(buf); CloseHandle(pf); free(src); pc_drop(e); return -1; }
     for (int i = 0; i < n; i++) { memcpy(ks[i].h, w + (size_t)i * 16, 16); ks[i].i = i; }
     qsort(ks, (size_t)n, sizeof(PcKey), pck_cmp);
-    for (int s = 0; s < ns; s++) {
+    for (int s = s0; s < ns; s++) {
+        LONGLONG off = s == s0 ? off0 : 0;
         HANDLE h = CreateFileW(src[s], GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
         if (h == INVALID_HANDLE_VALUE) continue;
-        DWORD k;
+        DWORD k; z.QuadPart = off; SetFilePointerEx(h, z, NULL, FILE_BEGIN);
         while (ReadFile(h, buf, (DWORD)PC_M, &k, NULL) && k) {
             sha256_buf(buf, k, d);
             int lo = 0, hi = n;                                                      /* the first key with this hash */
@@ -803,8 +906,9 @@ static LONGLONG pc_plan(FileEnt *e) {
                 z.QuadPart = (LONGLONG)i * PC_M;
                 if (SetFilePointerEx(pf, z, NULL, FILE_BEGIN) && WriteFile(pf, buf, k, &wr, NULL) && wr == k) e->pmap[i] = 1;
             }
-            done += k;
-            if ((done & ((256LL << 20) - 1)) < (LONGLONG)k && tot) set_status(-1, L"Checking game files... %d%%", (int)(done * 100 / tot));
+            done += k; off += k;
+            if (k == PC_M && GetTickCount64() - sv >= 3000 && FlushFileBuffers(pf)) { scan_io(e, sc, sid, ns, &s, &off, 1); sv = GetTickCount64(); }      /* (on the disk first, then noted) */
+            check_show(done, tot, from, t0);
         }
         CloseHandle(h);
     }
@@ -812,7 +916,7 @@ static LONGLONG pc_plan(FileEnt *e) {
     LONGLONG miss = pc_missing(e);
     llog("%s: %lld of %lld MB already on this PC, %lld MB to download", e->p, (e->s - miss) >> 20, e->s >> 20, miss >> 20);
     if (miss > e->s / 2) { pc_drop(e); return -1; }                                  /* mostly new: the normal download is faster */
-    pc_save(e, mp);
+    pc_save(e, mp); DeleteFileW(sc);
     return miss;
 }
 typedef struct { FileEnt *e; const wchar_t *url; HANDLE pf; CRITICAL_SECTION cs; int *runs, nruns; volatile LONG next, fail, bad; } PcJob;
@@ -837,7 +941,7 @@ static DWORD WINAPI pc_thread(LPVOID u) {
                 while (g < L && WinHttpReadData(r, buf + g, (DWORD)(L - g), &n) && n) g += n;
                 if (g != L) { ok = 0; break; }
                 sha256_buf(buf, (size_t)L, d);
-                if (memcmp(d, e->pw + (size_t)i * 16, 16)) { llog("%s piece %d doesn't match the piece list", e->p, i); j->bad = 1; ok = 0; break; }
+                if (memcmp(d, e->pw + (size_t)i * 16, 16)) { llog("%s piece %d doesn't match the piece list (%s)", e->p, i, cdn ? "Cloudflare" : "server"); if (cdn) j->bad = 1; ok = 0; break; }      /* (build 44: the server may already have a newer version: no reason to throw everything away) */
                 EnterCriticalSection(&j->cs);
                 LARGE_INTEGER z; z.QuadPart = (LONGLONG)i * PC_M;
                 int wok = SetFilePointerEx(j->pf, z, NULL, FILE_BEGIN) && WriteFile(j->pf, buf, (DWORD)L, &wr, NULL) && wr == L;
@@ -873,9 +977,7 @@ static int pc_download(FileEnt *e, const wchar_t *url) {
     CloseHandle(j.pf); DeleteCriticalSection(&j.cs); free(j.runs);
     if (j.bad) { pc_drop(e); return -1; }
     pc_save(e, mp);
-    if (pc_missing(e)) return 0;
-    DeleteFileW(mp);
-    return 1;
+    return !pc_missing(e);                                                           /* (build 44: the map stays until the hash check is through) */
 }
 /* the old add-on paks must go once the one pak is in, or the game would still load them over it. Only our own names
    (ProSoccerOnline-WindowsNoEditor_*.pak in the folder of a file with a piece list) that the signed list doesn't name,
@@ -928,9 +1030,10 @@ static int download_file(FileEnt *e) {
     if (e->pmap) {                                           /* build 40: only the pieces this PC doesn't have */
         int pr = pc_download(e, url);
         if (pr == 1 && e->fast) {                            /* build 43: the quick way */
+            g_ckstep = L""; set_status(ST_CHECKING, L"Checking game files...");
             pr = pc_apply(e);
-            if (pr == 1) { pc_free(e); e->need = 0; return 1; }
-            if (pr < 0) { LONGLONG m; rec_delete(); pc_drop(e); m = pc_plan(e);      /* it didn't work out: the pieces the long way */
+            if (pr == 1) { pc_free(e); e->need = 0; set_status(ST_DOWNLOADING, L"Downloading..."); return 1; }
+            if (pr < 0) { LONGLONG m; rec_delete(); pc_drop(e); m = pc_plan(e); set_status(ST_DOWNLOADING, L"Downloading...");      /* it didn't work out: the pieces the long way */
                 if (m >= 0) { InterlockedExchangeAdd64(&g_total, m); pr = pc_download(e, url); } }
         }
         if (pr == 0) return 0;
@@ -980,12 +1083,21 @@ static int download_file(FileEnt *e) {
         if (!ok || have != e->s) return 0;
     }
 check:;
-    char h[65];
-    if (!g_signed || !sha256_big(e, part, h, 0) || strcmp(h, e->h2)) { if (e->pmap) { llog("%s: pieces put together but the file doesn't match", e->p); e->pc = 0; } pc_drop(e); DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
+    char h[65]; int big = e->s >= PAR_MIN, good; wchar_t mp[MAX_PATH * 2 + 8], prog[MAX_PATH * 2 + 8]; swprintf(mp, MAX_PATH * 2 + 8, L"%ls.pcmap", part); swprintf(prog, MAX_PATH * 2 + 8, L"%ls.prog", part);
+    if (big) {                                               /* build 44: this takes a while on a hard disk: say so */
+        g_ckstep = e->pmap ? L" (2 of 2)" : L""; set_status(ST_CHECKING, L"Checking game files%ls...", g_ckstep);
+        HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL); if (pf != INVALID_HANDLE_VALUE) { FlushFileBuffers(pf); CloseHandle(pf); } }
+    good = g_signed && sha256_big(e, part, h, big) && !strcmp(h, e->h2);
+    if (big) set_status(ST_DOWNLOADING, L"Downloading...");
+    if (!good && g_signed && big && e->pc && g_cdn[0] && pc_begin(e)) {      /* build 44: not the signed file: only the wrong pieces again, not all of it */
+        if (pc_salvage(e, part, mp, 1) && pc_missing(e)) return 0;
+        if (!e->pmap || pc_missing(e)) pc_free(e); }                                /* (every piece is right and the file still isn't: the piece list is wrong, the normal download) */
+    if (!good) { DeleteFileW(prog); if (e->pmap) { llog("%s: pieces put together but the file doesn't match", e->p); e->pc = 0; } pc_drop(e); DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
     unsigned char *pw = e->pw; e->pw = NULL; pc_free(e);
     SetFileAttributesW(fp, FILE_ATTRIBUTE_NORMAL);
     if (!MoveFileExW(part, fp, MOVEFILE_REPLACE_EXISTING)) { free(pw); return 0; }
-    if (g_hst) rec_save(e, fp, pw, g_hst, g_hstn);           /* build 43: what this check found out, for the next update */
+    if (big) { DeleteFileW(mp); DeleteFileW(prog); }
+    if (big && g_hst) rec_save(e, fp, pw, g_hst, g_hstn);           /* build 43: what this check found out, for the next update */
     free(pw);
     e->need = 0;
     return 1;
@@ -3253,7 +3365,7 @@ static void uninstall_game(HWND h) {
         wchar_t p[MAX_PATH * 2];
         g_installed_once = 0; g_auto_retry = 0; g_unin_left = r == 2;
         swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base); DeleteFileW(p);
-        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p); rec_delete();
+        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p); rec_delete(); ck_delete();
         free(g_cache); g_cache = NULL; g_ncache = 0;
         g_total = 0; g_done = 0; g_speed = 0; InterlockedExchange(&g_play_pending, 0);
         InterlockedExchange(&g_rescan, 1);

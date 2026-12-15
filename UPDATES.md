@@ -2,6 +2,23 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-15 18:53 UTC - 1.6.4 list (`PSO-FILES-164`) - version 31 - 114 entries
+
+Launcher build 44 (see the entry below). This log has no entry for version 30 (2026-12-15, a game update: the left-click power bar starts slower), so the lines below are every difference from version 29.
+- CHANGED `@launcher` - 1,823,520 bytes - sha256 `c778e2a688eac18cde79a0d81f27fecd07363710e469060b364529f8759a3f29`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 5,254,053,724 bytes - sha256 `89a9fb82b7ed56980ed4976b4bae46d71642e036eb9f0fecd4b6b385bb7371c6`
+
+Signed list SHA-256: `ff194d011d8e8d4e3a34a1852ace4291e7292d995c2442ac1ff5aff76a86569b`
+Signature: `f424f57898539e0e2e653d36d536aadd8044a30bc5ab289f116703fa5de53a97af5b7841465181b4f82ac36958fb404a8686045e1f1409ece9c63696e47450c5`
+
+## 2026-12-15 18:53 UTC - version 67 - 116 entries
+
+Launcher build 44: long checks show how far they are and about how long they still take; a check or download that was stopped (launcher closed, PC restarted) goes on where it was; when a new version is published during an install or update, the pieces already downloaded are kept. The pak's SHA-256 from the signed list still decides. Code-signed. Game files unchanged.
+- CHANGED `@launcher` - 1,823,520 bytes - sha256 `c778e2a688eac18cde79a0d81f27fecd07363710e469060b364529f8759a3f29`
+
+Signed list SHA-256: `9189df59969b5463d50f0d513fd8cd270862fdb169857f2b4460e1acd960c0f1`
+Signature: `02f16bb969f4116213688de50ebf11a436910cb81f58df192af978994e4104435580f4b06a55346847448e7153f2440b8a9b52590606229ea5eb11be5137ea9d`
+
 ## 2026-12-15 16:27 UTC - 1.6.4 list (`PSO-FILES-164`) - version 29 - 114 entries
 
 Launcher build 43 (see the entry below). This log has no entries for versions 23 to 28 (2026-12-14 and 2026-12-15: game updates, and the code-signed copy of launcher build 42), so the lines below are every difference from version 22.

@@ -86,7 +86,7 @@ static int au_para(HDC m, HFONT f, COLORREF c, int x, int y, int w, int lead, in
     while (line < maxl) { int fit = 0, k; SIZE sz;
         while (i < n && s[i] == L' ') i++;
         if (i >= n) break;
-        GetTextExtentExPointW(m, s + i, n - i, w, &fit, NULL, &sz); if (fit < 1) fit = 1;
+        GetTextExtentExPointW(m, s + i, n - i, w, &fit, NULL, &sz); if (fit < 1) fit = 1; { int q = 0; while (q < fit && s[i + q] != L'\n') q++; if (q < fit) { TextOutW(m, x, y + line * lead, s + i, q); i += q + 1; line++; continue; } }      /* (build 44: a line break in the text) */
         if (i + fit < n) {                                               /* more follows: end the line after a whole word - or, on the last line allowed, with an ellipsis */
             if (line == maxl - 1) { RECT r = { x, y + line * lead, x + w, y + (line + 1) * lead + S(6) }; DrawTextW(m, s + i, -1, &r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX); return line + 1; }
             k = fit; while (k > 0 && s[i + k] != L' ') k--; if (k > 0) fit = k; }

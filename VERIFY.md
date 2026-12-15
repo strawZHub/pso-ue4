@@ -13,17 +13,18 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 43 (current)
+## Launcher - build 44 (current)
 
 ```
-SHA256:  b7d1b9c8701b3168c6ad5b2b93cfcf259ee2eaae48fb49345832fa49ce51af46
-file:    PSOLauncher.exe  (1,815,328 bytes, code-signed)
+SHA256:  c778e2a688eac18cde79a0d81f27fecd07363710e469060b364529f8759a3f29
+file:    PSOLauncher.exe  (1,823,520 bytes, code-signed)
 built from: launcher/ at this commit + the launcher's pictures (art.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 43 (build 42 with quick updates of the one game pak; see README, "What the launcher does") trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 44 (build 43 with time left on long checks, checks and downloads that go on after a restart, and pieces kept when a new version comes out in between; see README, "What the launcher does") trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
 The exe carries a code signature with a time stamp (Windows: Properties > Digital Signatures), so a build of your own from this source always has another hash than the published file.
+Build 43 (previous: build 42 with quick updates of the one game pak): `b7d1b9c8701b3168c6ad5b2b93cfcf259ee2eaae48fb49345832fa49ce51af46`, 1,815,328 bytes, code-signed (same key).
 Build 42 (previous: build 40 with a living pitch in the "PSO UE4" look - `launcher/th_pso.h`; there is no build 41): code-signed copy, since 2026-12-15 `fc3de8f01c637edcd5935fe131bc279f4ecab6f4903966141180e31affa8c5ef`, 1,803,040 bytes; first copy, not code-signed, `564d2fbd81643b3833699afa28cec63fe3dd931b461c757ffff6b77ba5b24d43`, 1,787,392 bytes (same key).
 Build 40 (previous: build 39 that finds out by itself why it can't reach the server, gets around a broken DNS, and can update one big game pak in small pieces; see README, "What the launcher does"): `5307a6d81a32bc9f7d5b6ffb9a4492dcc48f4997a86eb2a113827f87f19427e9`, 1,773,056 bytes (same key).
 Build 39 (previous: build 37 with a seventh look, "PSO UE4", in the style of the game's own menus - `launcher/th_pso.h`; it is the standard look, and the look icons in Settings are small pictures): `14c0fd85bff32e0d0a8158497669794ebd899a98952e1395c8f24989f23aa73e`, 1,755,136 bytes (same key).
