@@ -2,6 +2,24 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-18 00:50 UTC - 1.6.4 list (`PSO-FILES-164`) - version 35 - 114 entries
+
+Launcher build 46 (see the entry below). This log has no entries for versions 32 to 34 (2026-12-15 and 2026-12-16: game updates), so the lines below are every difference from version 31.
+- CHANGED `@launcher` - 3,087,136 bytes - sha256 `c82abe514ad4b49db554f23a516b4bbd1ab8cdce19237c4d35db0cfbeba86993`
+- CHANGED `ProSoccerOnline/Binaries/Win64/psoac.dll` - 175,104 bytes - sha256 `404abe78877d93b49d283b90f649fbf0497e1ba758087c68a0324873ac0a20d2`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 5,262,442,748 bytes - sha256 `4a2933bf17bec748b00543500f0c50d613605c51f734d74237ab724e08dc430c`
+
+Signed list SHA-256: `a549d19db29ec9d2bd36e4f3a449cade1ac6b639a62f16e81086bed6475796af`
+Signature: `412333749def5eb343669fd6ebba5c55ffd19e2c1cf91fad22cfdd02a599de303054f5d06eeb277d7cd6251e120087e58fb0f9c49eb5c5fec47dbd22168d57eb`
+
+## 2026-12-18 00:50 UTC - version 68 - 116 entries
+
+Launcher build 46: a new look drawn with the graphics card (Direct3D 11), Friends in PSO from the Steam app on your PC, a backup way in when the server can't be reached, and a count of players with the game open. Code-signed. Game files unchanged.
+- CHANGED `@launcher` - 3,087,136 bytes - sha256 `c82abe514ad4b49db554f23a516b4bbd1ab8cdce19237c4d35db0cfbeba86993`
+
+Signed list SHA-256: `cf37e6f0511a34de7442fcc676f2823d56d0e7217235700cef7caa2b3fc118df`
+Signature: `8ca66918a26f411d3bf3674d976ca743258c5e084c2dc98429b46698324f08a3a3b5e603b36d9843fdd9a4e5e1c8029f608938489f80d87fef71c585c0102fe5`
+
 ## 2026-12-15 18:53 UTC - 1.6.4 list (`PSO-FILES-164`) - version 31 - 114 entries
 
 Launcher build 44 (see the entry below). This log has no entry for version 30 (2026-12-15, a game update: the left-click power bar starts slower), so the lines below are every difference from version 29.

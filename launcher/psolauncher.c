@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 44          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 46          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -66,6 +66,13 @@
 #include <shobjidl.h>
 #include <immintrin.h>
 #include <cpuid.h>
+#define COBJMACROS
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <d2d1.h>
+#include <dwrite_3.h>
+static int g_gpu, g_gg_recreate;                 /* build 46g: the loader look drawn by the graphics card (gpu_glass.h, gpu_scene.h) */
+static void gg_minimize(HWND h);
 
 #define DEFAULT_SERVER L"play.pso-ue4.com"       /* a name, so the server can move without a new launcher (and the certificate is for it) */
 /* the owner's file-list key (strawZ, build 29; public half - the private half never leaves his PC): X || Y of an ECDSA P-256 key.
@@ -88,11 +95,20 @@ static volatile int g_state = ST_CONNECTING;
 static CRITICAL_SECTION g_cs;
 static wchar_t g_status[256] = L"Connecting to the server...";
 static int g_lobbies = -1, g_players = -1, g_online;
+static int g_open_on; static wchar_t g_open_id[40]; static _Thread_local int t_open;   /* build 46g: "Playing now" = the server's count of launchers whose game is open */
+#define INM_LBL (g_open_on ? L"Playing now" : L"In matches")
+static volatile int g_eu = -1;                 /* build 46: the EU servers up (1) / down (0) if the server info says so; -1 = it doesn't (the hours decide) */
+static volatile LONG g_play_after, g_repair;   /* build 46: start the game when the update is done; look at every file again (Repair) */
 static wchar_t *g_notes;
 static volatile LONGLONG g_done, g_total;
 static volatile int g_installed_once;
 static HWND g_wnd;
 static wchar_t g_server[128] = DEFAULT_SERVER, g_base[MAX_PATH], g_game[MAX_PATH];
+#define BACKUP_SERVER L"zz9ix4q4xh.execute-api.us-east-1.amazonaws.com"   /* build 46g: last-resort backup way in (AWS, not Cloudflare) for players blocked from the start; a "backup" from /launcher/info (saved as backup=) wins */
+static volatile int g_onbk;                    /* build 46g: this run talks to the backup way in (answers of at most 10 MB / 30 s: files come in 8 MB pieces) */
+static wchar_t g_backup[128] = BACKUP_SERVER, g_primary[128];   /* g_backup: also learned from /launcher/info "backup" and kept as backup= */
+static int host_ok(const wchar_t *h) { int dot = 0; if (!h || !*h || wcslen(h) > 120) return 0;
+    for (; *h; h++) { if (*h > 127 || !(iswalnum(*h) || *h == L'.' || *h == L'-')) return 0; if (*h == L'.') dot = 1; } return dot; }
 static wchar_t g_old_game[MAX_PATH];  /* build 36: the 2023 game's folder ("gamedir=", default UE4PSO\Game) - only ever offered for deletion */
 static int g_old_asked;               /* build 36: the player answered the "delete the old version?" question (oldasked=1) */
 #define WM_ASK_OLD (WM_APP + 0x7A)    /* build 36: worker -> window: ask about the old 2023 folder (wParam 1 = because the disk is full) */
@@ -113,7 +129,237 @@ static int g_sys_motion = 1;          /* Windows' own "show animations" switch *
 static volatile int g_updating;       /* a newer launcher is being put in place: nothing else may start */
 static volatile int g_ui_busy;        /* a Windows dialog of ours is open (folder choice) */
 
+/* build 46c: the launcher's words in Turkish. The English text is the key, so a word that has no Turkish here just stays
+   English. g_lang: 0 English (the standard), 1 Turkish; the player picks it in Settings ("lang=" in the settings file). */
+static int g_lang;
+static const wchar_t *const LANG_TR[][2] = {
+    { L"it isn't a plain folder on one of this PC's drives", L"bu bilgisayarın sürücülerinden birinde normal bir klasör değil" },
+    { L"its path can't be used", L"yolu kullanılamıyor" },
+    { L"it is a whole drive", L"bir sürücünün tamamı" },
+    { L"it is, or holds, a folder of Windows or of your user account (%ls)", L"Windows'un veya kullanıcı hesabının bir klasörü ya da onu içeriyor (%ls)" },
+    { L"it is, or holds, one of your own folders (%ls)", L"kendi klasörlerinden biri ya da onu içeriyor (%ls)" },
+    { L"it is inside the Windows folder", L"Windows klasörünün içinde" },
+    { L"the launcher's own settings are kept in it", L"başlatıcının kendi ayarları içinde duruyor" },
+    { L"Can't make a secure connection to the server (its certificate couldn't be verified). Nothing is downloaded until it can. Press Retry.", L"Sunucuyla güvenli bağlantı kurulamıyor (sertifikası doğrulanamadı). Bağlantı kurulana kadar hiçbir şey indirilmez. Tekrar Dene'ye bas." },
+    { L"Your antivirus, firewall or internet provider is blocking the PSO UE4 server. Allow PSOLauncher.exe in your antivirus and firewall, then press Retry. (error %lu)", L"Antivirüsün, güvenlik duvarın veya internet sağlayıcın PSO UE4 sunucusunu engelliyor. Antivirüste ve güvenlik duvarında PSOLauncher.exe'ye izin ver, sonra Tekrar Dene'ye bas. (hata %lu)" },
+    { L"Your antivirus or firewall is blocking the launcher. Allow PSOLauncher.exe in it, then press Retry. (error %lu)", L"Antivirüsün veya güvenlik duvarın başlatıcıyı engelliyor. PSOLauncher.exe'ye izin ver, sonra Tekrar Dene'ye bas. (hata %lu)" },
+    { L"No internet connection. Check your connection, then press Retry.", L"İnternet bağlantısı yok. Bağlantını kontrol et, sonra Tekrar Dene'ye bas." },
+    { L"The PSO UE4 server answered with an error (%lu). This is not your internet connection. Press Retry in a minute.", L"PSO UE4 sunucusu bir hatayla yanıt verdi (%lu). Sorun senin internetinde değil. Bir dakika sonra Tekrar Dene'ye bas." },
+    { L"The server isn't set up for Pro Soccer Online 1.6.4 yet. Retrying automatically...", L"Sunucu henüz Pro Soccer Online 1.6.4 için hazır değil. Otomatik olarak tekrar deneniyor..." },
+    { L"The server sent an unexpected answer. Press Retry.", L"Sunucu beklenmeyen bir yanıt gönderdi. Tekrar Dene'ye bas." },
+    { L"This update isn't approved by strawZ yet, so it isn't downloaded (that keeps your PC safe). Trying again in a minute...", L"Bu güncelleme henüz strawZ tarafından onaylanmadı, bu yüzden indirilmiyor (bu, bilgisayarını güvende tutar). Bir dakika sonra tekrar denenecek..." },
+    { L"Not enough disk space: %.1f GB free space needed. Free some space and press Retry.", L"Yeterli disk alanı yok: %.1f GB boş alan gerekiyor. Biraz yer aç ve Tekrar Dene'ye bas." },
+    { L"Download interrupted. Press Retry to continue where it stopped.", L"İndirme yarıda kesildi. Kaldığı yerden devam etmek için Tekrar Dene'ye bas." },
+    { L"Checking game files%ls... %d%%%ls\n%ls", L"Oyun dosyaları kontrol ediliyor%ls... %%%d%ls\n%ls" },
+    { L"Checking game files%ls...", L"Oyun dosyaları kontrol ediliyor%ls..." },
+    { L"Checking game files...", L"Oyun dosyaları kontrol ediliyor..." },
+    { L"Checking your connection...", L"Bağlantın kontrol ediliyor..." },
+    { L"Connecting to the server...", L"Sunucuya bağlanılıyor..." },
+    { L"Downloading %d files", L"%d dosya indiriliyor" },
+    { L"Downloading %ls", L"%ls indiriliyor" },
+    { L"Downloading...", L"İndiriliyor..." },
+    { L"Launcher update found \x2022 build %d to build %d \x2022 restarting...", L"Başlatıcı güncellemesi bulundu \x2022 yapı %d, yeni yapı %d \x2022 yeniden başlatılıyor..." },
+    { L"Looking for updates...", L"Güncellemeler aranıyor..." },
+    { L"Pro Soccer Online is running. Have fun!", L"Pro Soccer Online çalışıyor. İyi eğlenceler!" },
+    { L"Repair: checking every game file...", L"Onarım: her oyun dosyası kontrol ediliyor..." },
+    { L"The game was uninstalled. Looking at the server...", L"Oyun kaldırıldı. Sunucuya bakılıyor..." },
+    { L"The game was uninstalled. Press Retry to look at the server again.", L"Oyun kaldırıldı. Sunucuya tekrar bakmak için Tekrar Dene'ye bas." },
+    { L"The launcher was updated. Close it and open it again to use the new one.", L"Başlatıcı güncellendi. Yenisini kullanmak için kapatıp tekrar aç." },
+    { L"The new launcher couldn't start (antivirus?), so this one stays. Nothing else changes.", L"Yeni başlatıcı açılamadı (antivirüs?), bu yüzden bu sürüm kalıyor. Başka hiçbir şey değişmez." },
+    { L"The server is preparing the game files (the first start after an update can take a few minutes). Retrying automatically...", L"Sunucu oyun dosyalarını hazırlıyor (güncellemeden sonraki ilk açılış birkaç dakika sürebilir). Otomatik olarak tekrar deneniyor..." },
+    { L"Up to date \x2022 version %d", L"Güncel \x2022 sürüm %d" },
+    { L"Your antivirus removed the new launcher, so this one stays. Nothing else changes.", L"Antivirüsün yeni başlatıcıyı sildi, bu yüzden bu sürüm kalıyor. Başka hiçbir şey değişmez." },
+    { L"Update available \x2022 version %d \x2022 %d file(s), %.1f MB", L"Güncelleme var \x2022 sürüm %d \x2022 %d dosya, %.1f MB" },
+    { L"Ready to install \x2022 version %d \x2022 %d file(s), %.2f GB", L"Kuruluma hazır \x2022 sürüm %d \x2022 %d dosya, %.2f GB" },
+    { L" - less than 1 min left", L" - 1 dakikadan az kaldı" },
+    { L" - about %d min left", L" - yaklaşık %d dakika kaldı" },
+    { L"First check after an update - don't close the launcher.", L"Güncellemeden sonraki ilk kontrol - başlatıcıyı kapatma." },
+    { L"Don't close the launcher.", L"Başlatıcıyı kapatma." },
+    { L" (1 of 2)", L" (1/2)" },
+    { L" (2 of 2)", L" (2/2)" },
+    { L"CONNECTING", L"BAĞLANIYOR" },
+    { L"CHECKING", L"KONTROL" },
+    { L"UPDATE", L"GÜNCELLE" },
+    { L"INSTALL", L"KUR" },
+    { L"DOWNLOADING", L"İNDİRİLİYOR" },
+    { L"PLAY", L"OYNA" },
+    { L"RUNNING", L"ÇALIŞIYOR" },
+    { L"WAITING", L"BEKLENİYOR" },
+    { L"RETRY", L"TEKRAR DENE" },
+    { L"GAME STARTS AFTER THE UPDATE", L"OYUN GÜNCELLEMEDEN SONRA AÇILACAK" },
+    { L"PLAY WHEN READY", L"HAZIR OLUNCA OYNA" },
+    { L"%.1f MB/s  \x2022  %d sec left", L"%.1f MB/sn  \x2022  %d sn kaldı" },
+    { L"%.1f MB/s  \x2022  %d min left", L"%.1f MB/sn  \x2022  %d dk kaldı" },
+    { L"Paused", L"Duraklatıldı" },
+    { L"Some files were in use and are still there. Close what uses them, then press Uninstall again.", L"Bazı dosyalar kullanımdaydı ve hâlâ orada. Onları kullananı kapat, sonra tekrar Kaldır'a bas." },
+    { L"Deletes the game files from this PC. Your launcher settings stay.", L"Oyun dosyalarını bu bilgisayardan siler. Başlatıcı ayarların kalır." },
+    { L"The game isn't installed on this PC.", L"Oyun bu bilgisayarda kurulu değil." },
+    { L"Not while the game is running or its files are being checked or downloaded.", L"Oyun çalışırken ya da dosyaları kontrol edilirken veya indirilirken olmaz." },
+    { L"Launcher build %d  \x2022  Updates approved by strawZ  \x2022  key %ls", L"Başlatıcı yapısı %d  \x2022  Güncellemeleri strawZ onaylar  \x2022  anahtar %ls" },
+    { L"Keep the launcher open while playing", L"Oynarken başlatıcı açık kalsın" },
+    { L"Animations", L"Animasyonlar" },
+    { L"Off: the launcher hides when the game starts and comes back when you close the game.", L"Kapalı: oyun açılınca başlatıcı gizlenir, oyunu kapatınca geri gelir." },
+    { L"The opening and closing, and everything that moves in the window.", L"Açılış, kapanış ve pencerede hareket eden her şey." },
+    { L"Today", L"Bugün" },
+    { L"Yesterday", L"Dün" },
+    { L"Never", L"Hiç" },
+    { L"Windows on this PC can't find the PSO UE4 server. That is a DNS problem, usually the internet provider's.\n\nThe launcher got around it, but the game can't.\n\nSet this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\nYou can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic.", L"Bu bilgisayardaki Windows PSO UE4 sunucusunu bulamıyor. Bu bir DNS sorunu, genelde internet sağlayıcısından kaynaklanır.\n\nBaşlatıcı bunu aştı ama oyun aşamaz.\n\nOyunun bağlanabilmesi için bu bilgisayarın DNS'i Cloudflare (1.1.1.1) olarak ayarlansın mı? Windows bir kez izin isteyecek.\n\nBunu istediğin zaman geri alabilirsin: Windows Ayarları > Ağ ve internet > bağlantın > DNS sunucusu ataması > Otomatik." },
+    { L"The launcher couldn't fix the DNS by itself.\n\nYou can set it by hand: Windows Settings > Network & internet > your connection > DNS server assignment > Manual > IPv4 > 1.1.1.1", L"Başlatıcı DNS'i kendisi düzeltemedi.\n\nElle ayarlayabilirsin: Windows Ayarları > Ağ ve internet > bağlantın > DNS sunucusu ataması > El ile > IPv4 > 1.1.1.1" },
+    { L"Steam isn't running.\n\nYes  -  open Steam (then press Play again when it's ready)\nNo  -  play without Steam (Mac or Linux without Steam: GameHub, CrossOver, Wine)", L"Steam çalışmıyor.\n\nEvet (Yes)  -  Steam'i aç (hazır olunca tekrar Oyna'ya bas)\nHayır (No)  -  Steam olmadan oyna (Steam'siz Mac veya Linux: GameHub, CrossOver, Wine)" },
+    { L"Could not start the game. Restart the launcher to repair the files.", L"Oyun başlatılamadı. Dosyaları onarmak için başlatıcıyı yeniden başlat." },
+    { L"Pro Soccer Online is running.\n\nClose the game first, then uninstall.", L"Pro Soccer Online çalışıyor.\n\nÖnce oyunu kapat, sonra kaldır." },
+    { L"The launcher is busy with the game files right now (checking, downloading or updating).\n\nTry again when it has finished.", L"Başlatıcı şu an oyun dosyalarıyla meşgul (kontrol, indirme veya güncelleme).\n\nBitince tekrar dene." },
+    { L"The launcher is busy with the game files right now.\n\nTry again in a moment.", L"Başlatıcı şu an oyun dosyalarıyla meşgul.\n\nBiraz sonra tekrar dene." },
+    { L"there is no ProSoccerOnline.exe in it, so it doesn't look like the game this launcher installed", L"içinde ProSoccerOnline.exe yok, yani bu başlatıcının kurduğu oyuna benzemiyor" },
+    { L"the launcher has no list of the game's files right now", L"başlatıcının şu an oyunun dosya listesi yok" },
+    { L"The launcher won't delete anything in this folder:\n\n%ls\n\nWhy: %ls.\n\nNothing was changed. If you want the game gone, delete its files there yourself.", L"Başlatıcı bu klasörde hiçbir şey silmeyecek:\n\n%ls\n\nNeden: %ls.\n\nHiçbir şey değiştirilmedi. Oyunun gitmesini istiyorsan dosyalarını oradan kendin sil." },
+    { L"Uninstall Pro Soccer Online?\n\nThis deletes the game files (%ls%ls) from this folder:\n\n%ls\n\nAnything else in that folder is left alone. The launcher and your settings stay.\nTo play again, the game has to be downloaded again. This can't be undone.", L"Pro Soccer Online kaldırılsın mı?\n\nBu, oyun dosyalarını (%ls%ls) şu klasörden siler:\n\n%ls\n\nO klasördeki diğer her şeye dokunulmaz. Başlatıcı ve ayarların kalır.\nTekrar oynamak için oyunun yeniden indirilmesi gerekir. Bu geri alınamaz." },
+    { L", several GB", L", birkaç GB" },
+    { L"The game or the launcher started working with the game files in the meantime, so nothing was deleted.\n\nTry again when it has finished.", L"Bu arada oyun veya başlatıcı oyun dosyalarıyla çalışmaya başladı, bu yüzden hiçbir şey silinmedi.\n\nBitince tekrar dene." },
+    { L"Nothing was deleted in\n\n%ls\n\nWhy: %ls.", L"Şurada hiçbir şey silinmedi:\n\n%ls\n\nNeden: %ls." },
+    { L"Most of the game was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\nClose what uses them and press Uninstall again (or delete them yourself).", L"Oyunun çoğu silindi ama %d dosya veya klasör başka bir program tarafından kullanılıyor ve hâlâ şurada:\n\n%ls\n\nOnları kullananı kapatıp tekrar Kaldır'a bas (ya da kendin sil)." },
+    { L"The game was uninstalled. This folder is gone:\n\n%ls\n\nYour launcher settings are kept. Press Install whenever you want the game back.", L"Oyun kaldırıldı. Bu klasör silindi:\n\n%ls\n\nBaşlatıcı ayarların duruyor. Oyunu geri istediğinde Kur'a bas." },
+    { L"The game was uninstalled.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.\n\nYour launcher settings are kept. Press Install whenever you want the game back.", L"Oyun kaldırıldı.\n\n%ls\n\nklasöründe oyuna ait olmayan başka şeyler var: onlara dokunulmadı.\n\nBaşlatıcı ayarların duruyor. Oyunu geri istediğinde Kur'a bas." },
+    { L"There isn't enough free space for Pro Soccer Online 1.6.4.\n\nThe old PSO UE4 version (2023) is still installed in\n\n%ls\n\nand takes several GB. The launcher doesn't use it any more. Delete it now to make room?\n\nOnly the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone.", L"Pro Soccer Online 1.6.4 için yeterli boş alan yok.\n\nEski PSO UE4 sürümü (2023) hâlâ şurada kurulu:\n\n%ls\n\nve birkaç GB yer kaplıyor. Başlatıcı artık onu kullanmıyor. Yer açmak için şimdi silinsin mi?\n\nSadece eski oyunun dosyaları gider (ProSoccerOnline.exe, ProSoccerOnline, Engine). O klasördeki diğer her şeye dokunulmaz. Bu geri alınamaz." },
+    { L"Pro Soccer Online 1.6.4 is installed.\n\nThe old PSO UE4 version (2023) is still in\n\n%ls\n\nThe launcher doesn't use it any more. Delete it to free several GB?\n\nOnly the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone.", L"Pro Soccer Online 1.6.4 kurulu.\n\nEski PSO UE4 sürümü (2023) hâlâ şurada:\n\n%ls\n\nBaşlatıcı artık onu kullanmıyor. Birkaç GB yer açmak için silinsin mi?\n\nSadece eski oyunun dosyaları gider (ProSoccerOnline.exe, ProSoccerOnline, Engine). O klasördeki diğer her şeye dokunulmaz. Bu geri alınamaz." },
+    { L"Pro Soccer Online is running, so nothing was deleted.\n\nClose the game; the launcher will ask again next time it starts.", L"Pro Soccer Online çalışıyor, bu yüzden hiçbir şey silinmedi.\n\nOyunu kapat; başlatıcı bir sonraki açılışta tekrar soracak." },
+    { L"Most of the old version was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\nYou can delete them yourself.", L"Eski sürümün çoğu silindi ama %d dosya veya klasör başka bir program tarafından kullanılıyor ve hâlâ şurada:\n\n%ls\n\nOnları kendin silebilirsin." },
+    { L"The old version was deleted. This folder is gone:\n\n%ls%ls", L"Eski sürüm silindi. Bu klasör silindi:\n\n%ls%ls" },
+    { L"The old version was deleted.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.%ls", L"Eski sürüm silindi.\n\n%ls\n\nklasöründe oyuna ait olmayan başka şeyler var: onlara dokunulmadı.%ls" },
+    { L"\n\nThe launcher tries the 1.6.4 install again now.", L"\n\nBaşlatıcı şimdi 1.6.4 kurulumunu tekrar deniyor." },
+    { L"Please pick a folder on one of this PC's drives (C:, D: ...), not a network place.", L"Lütfen bu bilgisayarın sürücülerinden birinde (C:, D: ...) bir klasör seç, ağ konumu değil." },
+    { L"That folder holds the old PSO UE4 version (2023), or lies inside it.\n\nPro Soccer Online 1.6.4 needs a folder of its own: please pick another place.", L"Bu klasör eski PSO UE4 sürümünü (2023) içeriyor ya da onun içinde.\n\nPro Soccer Online 1.6.4'ün kendine ait bir klasöre ihtiyacı var: lütfen başka bir yer seç." },
+    { L"That folder's path is too long for the game. Please pick a place with a shorter path.", L"Bu klasörün yolu oyun için çok uzun. Lütfen daha kısa yollu bir yer seç." },
+    { L"Windows doesn't let the launcher save files in\n%ls\n\nPick another folder (for example one inside Documents, or on another drive).", L"Windows başlatıcının şuraya dosya kaydetmesine izin vermiyor:\n%ls\n\nBaşka bir klasör seç (örneğin Belgeler içinde ya da başka bir sürücüde)." },
+    { L"Drive %lc: has %.1f GB free and the game needs about %.1f GB.\n\nUse this folder anyway?", L"%lc: sürücüsünde %.1f GB boş alan var ve oyun yaklaşık %.1f GB istiyor.\n\nYine de bu klasör kullanılsın mı?" },
+    { L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place.", L"Oyun klasörü şu an bağlı olmayan bir sürücüde:\n%ls\n\nSürücüyü tak ve başlatıcıyı tekrar aç.\n\nYa da o klasörü unutup oyunu standart yere yeniden kurmak için Evet'e (Yes) bas." },
+    { L"Play", L"Oyna" },
+    { L"Patch notes", L"Yama notları" },
+    { L"Servers", L"Sunucular" },
+    { L"Settings", L"Ayarlar" },
+    { L"LAUNCHER", L"BAŞLATICI" },
+    { L"Online", L"Çevrimiçi" },
+    { L"Playing PSO", L"PSO oynuyor" },
+    { L"Not running", L"Çalışmıyor" },
+    { L"JOIN A DISCORD", L"BİR DISCORD'A KATIL" },
+    { L"Official community", L"Resmi topluluk" },
+    { L"League community", L"Lig topluluğu" },
+    { L"EU  \x2022  MILAN", L"AB  \x2022  MİLANO" },
+    { L"NA  \x2022  VIRGINIA", L"NA  \x2022  VİRJİNYA" },
+    { L"UP", L"AÇIK" },
+    { L"OFF", L"KAPALI" },
+    { L"until it closes", L"kapanışa kalan" },
+    { L"until it opens", L"açılışa kalan" },
+    { L"Open %ls to %ls your time", L"Senin saatinle %ls - %ls arası açık" },
+    { L"Not answering right now", L"Şu an yanıt vermiyor" },
+    { L"Open now, outside its usual hours", L"Şu an açık, normal saatleri dışında" },
+    { L"ONLINE NOW", L"ŞU AN ÇEVRİMİÇİ" },
+    { L"Lobbies", L"Lobi" },
+    { L"In matches", L"Maçta" },
+    { L"Playing now", L"Oyunda" },
+    { L"Server online", L"Sunucu çevrimiçi" },
+    { L"Connecting...", L"Bağlanıyor..." },
+    { L"Server offline", L"Sunucu çevrimdışı" },
+    { L"FRIENDS IN PSO", L"PSO'DAKİ ARKADAŞLAR" },
+    { L"FRIENDS IN PSO  \x2022  %d", L"PSO'DAKİ ARKADAŞLAR  \x2022  %d" },
+    { L"Open Steam to see your friends", L"Arkadaşlarını görmek için Steam'i aç" },
+    { L"Install the game to see your friends", L"Arkadaşlarını görmek için oyunu kur" },
+    { L"Looking...", L"Bakılıyor..." },
+    { L"Your friends show here when the game is closed", L"Oyun kapanınca arkadaşların burada görünür" },
+    { L"None of your friends are playing right now", L"Şu an oynayan arkadaşın yok" },
+    { L"Playing PSO now", L"Şu an PSO oynuyor" },
+    { L"+%d more", L"+%d kişi" },
+    { L"YOU", L"SEN" },
+    { L"Last played", L"Son oynama" },
+    { L"Play time", L"Oynama süresi" },
+    { L"LATEST UPDATE", L"SON GÜNCELLEME" },
+    { L"Today", L"Bugün" },
+    { L"Launcher", L"Başlatıcı" },
+    { L"No patch notes yet", L"Henüz yama notu yok" },
+    { L"Installs to %ls  \x2022  %.0f GB free", L"Kurulum yeri: %ls  \x2022  %.0f GB boş" },
+    { L"Installs to %ls", L"Kurulum yeri: %ls" },
+    { L"Change", L"Değiştir" },
+    { L"Game 1.6.4  \x2022  version %d", L"Oyun 1.6.4  \x2022  sürüm %d" },
+    { L"WHAT'S NEW IN PSO UE4", L"PSO UE4'TE YENİLER" },
+    { L"Version %d", L"Sürüm %d" },
+    { L"Loading...", L"Yükleniyor..." },
+    { L"They show up here with the next update.", L"Bir sonraki güncellemeyle burada görünür." },
+    { L"Can't reach the server", L"Sunucuya ulaşılamıyor" },
+    { L"Open all day", L"Tüm gün açık" },
+    { L"Lobbies open", L"Açık lobi" },
+    { L"Game files", L"Oyun dosyaları" },
+    { L"GENERAL", L"GENEL" },
+    { L"GAME FILES", L"OYUN DOSYALARI" },
+    { L"Language", L"Dil" },
+    { L"The launcher's language", L"Başlatıcının dili" },
+    { L"Game folder", L"Oyun klasörü" },
+    { L"Open", L"Aç" },
+    { L"Repair game files", L"Oyun dosyalarını onar" },
+    { L"Checks every game file and downloads what's wrong. Takes a few minutes.", L"Her oyun dosyasını kontrol eder, bozuk olanları indirir. Birkaç dakika sürer." },
+    { L"When the game is up to date and closed.", L"Oyun güncel ve kapalıyken." },
+    { L"Repair", L"Onar" },
+    { L"Uninstall the game", L"Oyunu kaldır" },
+    { L"Uninstall", L"Kaldır" },
+    { L"Pro Soccer Online 1.6.4", L"Pro Soccer Online 1.6.4" },
+    { L"What changed in each update", L"Her güncellemede neler değişti" },
+    { L"EU and NA, in your own time", L"AB ve NA, kendi saatinle" },
+    { L"How the launcher behaves", L"Başlatıcının davranışı" },
+    { L"Online all day", L"Tüm gün çevrimiçi" },
+    { L"General", L"Genel" },
+    { L"Glass", L"Cam" },
+    { L"Wallpaper", L"Duvar kağıdı" },
+    { L"WALLPAPER", L"DUVAR KAĞIDI" },
+    { L"Sunset", L"Gün batımı" },
+    { L"Pitch", L"Saha" },
+    { L"Graphite", L"Grafit" },
+    { L"STYLES", L"STİLLER" },
+    { L"GLASS", L"CAM" },
+    { L"Reset", L"Sıfırla" },
+    { L"Calibrated", L"Dengeli" },
+    { L"Optical", L"Optik" },
+    { L"Frosted", L"Buzlu" },
+    { L"Smoked", L"Füme" },
+    { L"Lagoon", L"Lagün" },
+    { L"Blush", L"Pudra" },
+    { L"Frost", L"Buzlanma" },
+    { L"Refraction", L"Kırılma" },
+    { L"Highlights", L"Parlaklık" },
+    { L"See-through", L"Saydamlık" },
+    { L"Tint", L"Renk tonu" },
+    { L"Tint strength", L"Ton gücü" },
+    { L"Light follows the mouse", L"Işık fareyi izler" },
+    { L"Clear", L"Şeffaf" },
+    { L"Azure", L"Gök mavisi" },
+    { L"Violet", L"Mor" },
+    { L"Mint", L"Nane" },
+    { L"Smoke", L"Duman" },
+    { L"Rose", L"Gül" },
+    { L"Amber", L"Kehribar" },
+    { L"Ocean", L"Okyanus" },
+    { L"Optical clear", L"Optik şeffaf" },
+    { L"Clear glass", L"Şeffaf cam" },
+    { L"Soft frost", L"Hafif buzlu" },
+    { L"Deep frost", L"Yoğun buzlu" },
+    { L"How much the rim bends what's behind", L"Kenarın arkadakini ne kadar büktüğü" },
+    { L"Light along the glass edges", L"Cam kenarlarındaki ışık" },
+    { L"How much of your desktop shows through", L"Masaüstünün ne kadarının göründüğü" },
+    { L"How much colour fills the glass", L"Camı ne kadar renk dolduruyor" },
+    { L"Pick a colour first", L"Önce bir renk seç" },
+    { L"A glint runs along the edge under the pointer", L"İmlecin altındaki kenarda bir parıltı gezer" },
+    { L"In PSO now", L"Şu an PSO’da" },
+    { L"Online  \x2022  %d h", L"Çevrimiçi  \x2022  %d sa" },
+    { L"Opens the PSO UE4 Discord in your browser", L"PSO UE4 Discord'u tarayıcında açılır" },
+    { L"Opens the Ballers League Discord in your browser", L"Ballers League Discord'u tarayıcında açılır" },
+    { L"Opens the game folder", L"Oyun klasörü açılır" },
+    { L"Repair starts checking every game file", L"Onarım her oyun dosyasını kontrol etmeye başlar" }
+};
+static const wchar_t *TR(const wchar_t *s) {
+    if (!g_lang || !s || !*s) return s;
+    for (unsigned i = 0; i < sizeof LANG_TR / sizeof *LANG_TR; i++) if (!wcscmp(LANG_TR[i][0], s)) return LANG_TR[i][1];
+    return s;
+}
 static void set_status(int st, const wchar_t *fmt, ...) {
+    fmt = TR(fmt);
     EnterCriticalSection(&g_cs);
     if (st >= 0) g_state = st;
     if (fmt) { va_list ap; va_start(ap, fmt); _vsnwprintf(g_status, 255, fmt, ap); va_end(ap); g_status[255] = 0; }
@@ -128,9 +374,9 @@ static void check_show(LONGLONG done, LONGLONG total, LONGLONG from, ULONGLONG t
     if (total <= 0 || (now - last < 500 && done < total)) return;
     last = now;
     if (now - t0 >= 3000 && done > from) { double s = (double)(total - done) * (double)(now - t0) / 1000.0 / (double)(done - from);
-        if (s < 60) swprintf(left, 64, L" - less than 1 min left"); else swprintf(left, 64, L" - about %d min left", (int)(s / 60 + 0.5)); }
-    set_status(-1, L"Checking game files%ls... %d%%%ls\n%ls", g_ckstep, (int)(done * 100 / total), left,
-        g_installed_once ? L"First check after an update - don't close the launcher." : L"Don't close the launcher.");
+        if (s < 60) swprintf(left, 64, L"%ls", TR(L" - less than 1 min left")); else swprintf(left, 64, TR(L" - about %d min left"), (int)(s / 60 + 0.5)); }
+    set_status(-1, L"Checking game files%ls... %d%%%ls\n%ls", TR(g_ckstep), (int)(done * 100 / total), left,
+        TR(g_installed_once ? L"First check after an update - don't close the launcher." : L"Don't close the launcher."));
 #ifdef PSO_SHOT
     if (!g_wnd) wprintf(L"  [%ls]\n", g_status);
 #endif
@@ -161,8 +407,10 @@ static HINTERNET open_req_r(const wchar_t *path, LONGLONG range_from, LONGLONG r
     if (!r) { g_net_err = GetLastError(); WinHttpCloseHandle(c); return NULL; }
     dns_fix(r, g_server);
     wchar_t hdr[64] = L"";
+    if (g_onbk && !wcsncmp(path, L"/launcher/file4", 15)) { LONGLONG mx = range_from + (8LL << 20) - 1; if (range_to < 0 || range_to > mx) range_to = mx; }   /* build 46g: at most 8 MB an answer on the backup way in */
     if (range_to >= 0) swprintf(hdr, 64, L"Range: bytes=%lld-%lld", range_from, range_to);
     else if (range_from > 0) swprintf(hdr, 64, L"Range: bytes=%lld-", range_from);
+    if (!hdr[0] && t_open && g_open_id[0]) swprintf(hdr, 64, L"X-PSO-Open: %ls", g_open_id);   /* build 46g: this player's game is open (a random id made for this run, nothing else) */
     if (!WinHttpSendRequest(r, hdr[0] ? hdr : WINHTTP_NO_ADDITIONAL_HEADERS, hdr[0] ? (DWORD)-1L : 0, NULL, 0, 0, 0)
         || !WinHttpReceiveResponse(r, NULL)) { g_net_err = GetLastError(); WinHttpCloseHandle(r); WinHttpCloseHandle(c); return NULL; }
     g_net_err = 0;
@@ -606,7 +854,7 @@ static LONGLONG check_files(void) {
             for (int k = 0; k < g_ncache; k++)
                 if (g_cache[k].s == s && g_cache[k].mt == mt && !strcmp(g_cache[k].p, e->p)) { known = g_cache[k].h; break; }
             char h[65];
-            if (known) e->need = strcmp(known, e->h2) != 0;
+            if (known && !g_repair) e->need = strcmp(known, e->h2) != 0;      /* build 46: Repair looks at every file itself */
             else if (g_ckstep = L"", sha256_big(e, fp, h, 1)) { e->need = strcmp(h, e->h2) != 0; if (!e->need && g_hst && g_signed) rec_save(e, fp, NULL, g_hst, g_hstn); }      /* build 43: and remember it for the next update */
         }
         if (e->need) { LONGLONG m = pc_plan(e); need += m > 0 ? m : m == 0 ? 1 : e->s; }      /* build 40: only what this PC doesn't have yet */
@@ -662,7 +910,7 @@ static DWORD WINAPI par_thread(LPVOID u) {
         }
         DWORD le = GetLastError();
         CloseHandle(f); WinHttpCloseHandle(r);
-        if (g->start + g->done < g->end) llog("piece %lld-%lld: %s stopped after %lld MB this time (error %lu), at %lld of %lld MB", g->start, g->end, cdn ? "Cloudflare" : "server", (g->done - before) >> 20, le, g->done >> 20, (g->end - g->start) >> 20);
+        if (g->start + g->done < g->end && !(g_onbk && g->done > before)) llog("piece %lld-%lld: %s stopped after %lld MB this time (error %lu), at %lld of %lld MB", g->start, g->end, cdn ? "Cloudflare" : "server", (g->done - before) >> 20, le, g->done >> 20, (g->end - g->start) >> 20);
         if (cdn) { if (g->done > before) g->cdn_fails = 0; else g->cdn_fails++; if (g->cdn_fails == 8) llog("piece %lld-%lld: moves to the server", g->start, g->end); }   /* it was moving: a hiccup, not a broken Cloudflare */
         if (g->done > before) tries = 0;                           /* progress: keep going as long as it moves */
     }
@@ -930,13 +1178,14 @@ static DWORD WINAPI pc_thread(LPVOID u) {
             while (c > 0 && e->pmap[a]) { a++; c--; }                                /* (what came in on the last try stays) */
             if (!c) { ok = 1; break; }
             if (tries) Sleep(700 * tries);
-            LONGLONG from = (LONGLONG)a * PC_M, to = from - 1; for (int i = a; i < a + c; i++) to += pc_len(e, i);
+            int cc = g_onbk && c > 8 ? 8 : c;                                       /* build 46g: 8 MB an answer on the backup way in */
+            LONGLONG from = (LONGLONG)a * PC_M, to = from - 1; for (int i = a; i < a + cc; i++) to += pc_len(e, i);
             int cdn = tries < 4 && e->cdn;
             HINTERNET r = cdn ? open_req_host(g_cdn, cu, from, to) : open_req_r(j->url, from, to);
             if (!r) continue;
             if (status_code(r) != 206) { llog("%s pieces %d-%d: %s answered %lu", e->p, a, a + c - 1, cdn ? "Cloudflare" : "server", status_code(r)); WinHttpCloseHandle(r); continue; }
             ok = 1;
-            for (int i = a; i < a + c; i++) {
+            for (int i = a; i < a + cc; i++) {
                 LONGLONG L = pc_len(e, i), g = 0; DWORD n, wr;
                 while (g < L && WinHttpReadData(r, buf + g, (DWORD)(L - g), &n) && n) g += n;
                 if (g != L) { ok = 0; break; }
@@ -951,6 +1200,7 @@ static DWORD WINAPI pc_thread(LPVOID u) {
                 InterlockedExchangeAdd64(&g_done, L); PostMessage(g_wnd, WM_REFRESH, 2, 0);
             }
             WinHttpCloseHandle(r);
+            if (ok && cc < c) { ok = 0; tries = -1; }                               /* build 46g: the next 8 MB (not a failed try) */
         }
         if (!ok) j->fail = 1;
     }
@@ -1053,8 +1303,8 @@ static int download_file(FileEnt *e) {
     if (!file_info(part, &have, &mt)) have = 0;
     if (have > e->s) { DeleteFileW(part); have = 0; }
     gd_add(have);
-    if (have < e->s) {
-        HINTERNET r = NULL;
+    while (have < e->s) {                                     /* (build 46g: once, or 8 MB at a time on the backup way in) */
+        HINTERNET r = NULL; LONGLONG h0 = have;
         if (e->cdn && g_cdn[0] && !g_cdn_bad && e->s > 0) {         /* Cloudflare first: a server near the player answers at once */
             wchar_t cu[64]; swprintf(cu, 64, L"/%hs", e->h);
             r = open_req_host(g_cdn, cu, have, e->s - 1);
@@ -1080,12 +1330,12 @@ static int download_file(FileEnt *e) {
         }
         free(buf);
         CloseHandle(f); WinHttpCloseHandle(r);
-        if (!ok || have != e->s) return 0;
+        if (!ok || (have != e->s && !(g_onbk && code == 206 && have > h0))) return 0;
     }
 check:;
     char h[65]; int big = e->s >= PAR_MIN, good; wchar_t mp[MAX_PATH * 2 + 8], prog[MAX_PATH * 2 + 8]; swprintf(mp, MAX_PATH * 2 + 8, L"%ls.pcmap", part); swprintf(prog, MAX_PATH * 2 + 8, L"%ls.prog", part);
     if (big) {                                               /* build 44: this takes a while on a hard disk: say so */
-        g_ckstep = e->pmap ? L" (2 of 2)" : L""; set_status(ST_CHECKING, L"Checking game files%ls...", g_ckstep);
+        g_ckstep = e->pmap ? L" (2 of 2)" : L""; set_status(ST_CHECKING, L"Checking game files%ls...", TR(g_ckstep));
         HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL); if (pf != INVALID_HANDLE_VALUE) { FlushFileBuffers(pf); CloseHandle(pf); } }
     good = g_signed && sha256_big(e, part, h, big) && !strcmp(h, e->h2);
     if (big) set_status(ST_DOWNLOADING, L"Downloading...");
@@ -1228,10 +1478,10 @@ static void dns_offer(void) {
     wchar_t me[MAX_PATH]; SHELLEXECUTEINFOW se; DWORD ec = 1; int ok = 0;
     if (asked) return;
     asked = 1;
-    if (MessageBoxW(g_wnd, L"Windows on this PC can't find the PSO UE4 server. That is a DNS problem, usually the internet provider's.\n\n"
+    if (MessageBoxW(g_wnd, TR(L"Windows on this PC can't find the PSO UE4 server. That is a DNS problem, usually the internet provider's.\n\n"
                            L"The launcher got around it, but the game can't.\n\n"
                            L"Set this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\n"
-                           L"You can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic.",
+                           L"You can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic."),
                     L"PSO UE4 Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES) { llog("DNS question: No"); return; }
     memset(&se, 0, sizeof se); se.cbSize = sizeof se; se.fMask = SEE_MASK_NOCLOSEPROCESS; se.hwnd = g_wnd; se.lpVerb = L"runas"; se.lpParameters = L"--setdns"; se.nShow = SW_HIDE;
     if (!GetModuleFileNameW(NULL, me, MAX_PATH)) return;
@@ -1245,7 +1495,7 @@ static void dns_offer(void) {
         if (!ok) g_dnsfix = 1;
     }
     llog("DNS question: Yes -> setting it %s (code %lu); Windows %s the server by itself now", ec ? "failed" : "done", ec, ok ? "finds" : "still doesn't find");
-    if (!ok) MessageBoxW(g_wnd, L"The launcher couldn't fix the DNS by itself.\n\nYou can set it by hand: Windows Settings > Network & internet > your connection > DNS server assignment > Manual > IPv4 > 1.1.1.1",
+    if (!ok) MessageBoxW(g_wnd, TR(L"The launcher couldn't fix the DNS by itself.\n\nYou can set it by hand: Windows Settings > Network & internet > your connection > DNS server assignment > Manual > IPv4 > 1.1.1.1"),
                          L"PSO UE4 Launcher", MB_ICONINFORMATION);
 }
 /* /launcher/info got no answer (connection error e0). Returns the answer when the DNS-over-HTTPS route gets through
@@ -1253,6 +1503,7 @@ static void dns_offer(void) {
 static char *offline_check(DWORD e0, DWORD *code) {
     wchar_t ip[48]; int others, on = -1;
     set_status(ST_CONNECTING, L"Checking your connection...");
+    g_onbk = 0; if (!g_primary[0]) wcscpy(g_primary, g_server); else if (wcscmp(g_server, g_primary)) wcscpy(g_server, g_primary);   /* build 46g: (the normal way first, also after a run on the backup) */
     g_dnsfix = 0; memset(g_dns, 0, sizeof g_dns);
     others = doh_lookup(g_server, ip);
     if (ip[0]) {
@@ -1263,6 +1514,17 @@ static char *offline_check(DWORD e0, DWORD *code) {
             return info; }
         free(info);
         g_dnsfix = 0; memset(g_dns, 0, sizeof g_dns);
+    }
+    if (host_ok(g_backup) && _wcsicmp(g_backup, g_primary)) {     /* build 46g: then the backup way in (its own domain, not through Cloudflare), first by Windows' lookup, then 1.1.1.1 / 8.8.8.8 */
+        wcscpy(g_server, g_backup);
+        for (int k = 0; k < 2; k++) {
+            if (k) { if (!doh_lookup(g_server, ip) || !ip[0]) break; lstrcpynW(g_dns[0].ip, ip, 48); lstrcpynW(g_dns[0].host, g_server, 128); g_dnsfix = 1; }
+            char *info = http_get(L"/launcher/info", code);
+            if (info && *code == 200) { llog("the server couldn't be reached the normal way (error %lu); connected through the backup %ls%s", e0, g_server, k ? " (1.1.1.1 / 8.8.8.8 lookup)" : ""); g_onbk = 1; return info; }
+            free(info); g_dnsfix = 0; memset(g_dns, 0, sizeof g_dns);
+        }
+        llog("the backup %ls couldn't be reached either", g_backup);
+        wcscpy(g_server, g_primary);
     }
     if (!others) others = net_reach(L"pso-ue4.com");
     if (!others) on = windows_online();
@@ -1278,8 +1540,29 @@ static char *offline_check(DWORD e0, DWORD *code) {
     return NULL;
 }
 
+static void save_settings(void);
+static void open_id(void) {                     /* build 46g: a random id for this run of the launcher, so the server counts each open game once */
+    unsigned char b[16]; if (BCryptGenRandom(NULL, b, 16, BCRYPT_USE_SYSTEM_PREFERRED_RNG)) return;
+    for (int i = 0; i < 16; i++) swprintf(g_open_id + 2 * i, 3, L"%02x", b[i]);
+}
+/* build 46g: the game reads the backup host from ProjectSavedDir()/PsoBackupHost.txt (PsoDns.cpp) = %LOCALAPPDATA%\ProSoccerOnline\Saved
+   (PSO Game confirmed), so a player who is blocked from the start still has it. Host only, no newline; written only when it changed. */
+static void bk_write(const wchar_t *dir, const char *want) {
+    wchar_t fp[MAX_PATH * 2 + 32]; char have[256] = ""; swprintf(fp, MAX_PATH * 2 + 32, L"%ls\\PsoBackupHost.txt", dir);
+    FILE *f = _wfopen(fp, L"rb"); if (f) { size_t k = fread(have, 1, sizeof have - 1, f); have[k] = 0; fclose(f); if (!strcmp(have, want)) return; }
+    SHCreateDirectoryExW(NULL, dir, NULL);
+    f = _wfopen(fp, L"wb"); if (!f) return; fputs(want, f); fclose(f); llog("backup way in written for the game: %ls", fp);
+}
+static void game_backup(void) {
+    wchar_t dir[MAX_PATH * 2]; char want[256]; DWORD n;
+    if (!host_ok(g_backup)) return;
+    WideCharToMultiByte(CP_UTF8, 0, g_backup, -1, want, sizeof want, NULL, NULL);
+    n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH);
+    if (n && n < MAX_PATH) { wcscat(dir, L"\\ProSoccerOnline\\Saved"); bk_write(dir, want); }
+}
 static DWORD WINAPI worker(LPVOID u) {
     (void)u;
+    game_backup();
     for (;;) {
         set_status(ST_CONNECTING, L"Connecting to the server...");
         DWORD code = 0;
@@ -1304,7 +1587,10 @@ static DWORD WINAPI worker(LPVOID u) {
         }
         double lob = 0, pl = 0;
         json_num(info, "lobbies", &lob); json_num(info, "players", &pl);
+        { double op = -1; g_open_on = json_num(info, "open", &op) && op >= 0; if (g_open_on) pl = op; }      /* build 46g: "open" from the server = games open */
+        { double eu = -1; g_eu = json_num(info, "eu", &eu) ? eu > 0 : -1; }      /* build 46 */
         wchar_t *notes = json_wstr(info, "notes");
+        { wchar_t *bk = json_wstr(info, "backup"); if (bk && host_ok(bk) && wcscmp(bk, g_backup)) { lstrcpynW(g_backup, bk, 128); save_settings(); llog("backup way in: %ls", g_backup); game_backup(); } free(bk); }   /* build 46g */
         EnterCriticalSection(&g_cs);
         g_lobbies = (int)lob; g_players = (int)pl;
         free(g_notes); g_notes = notes;
@@ -1329,6 +1615,7 @@ static DWORD WINAPI worker(LPVOID u) {
         InterlockedExchange(&g_rescan, 0);       /* (what is looked at now is what is there, also after an uninstall) */
         set_status(ST_CHECKING, L"Checking game files...");
         LONGLONG need = check_files();
+        if (InterlockedExchange(&g_repair, 0)) llog("launcher build %d: repair: %lld bytes to fetch", PSO_BUILD, need);
         if (need && !g_signed) {                 /* build 26: nothing is downloaded from a list the owner didn't sign */
             set_status(ST_ERROR, L"This update isn't approved by " APPROVER_NAME L" yet, so it isn't downloaded (that keeps your PC safe). Trying again in a minute...");
             LeaveCriticalSection(&g_gamecs);
@@ -1343,22 +1630,27 @@ static DWORD WINAPI worker(LPVOID u) {
             LeaveCriticalSection(&g_gamecs);         /* ... to here */
             if (!g_old_asked && old_game_there() && !InterlockedExchange(&g_old_posted, 1)) PostMessage(g_wnd, WM_ASK_OLD, 0, 0);   /* build 36: 1.6.4 is in: the old 2023 game? (once a run, until answered) */
             if (game_running()) start_monitor();
+            else if (InterlockedExchange(&g_play_after, 0)) PostMessage(g_wnd, WM_PLAY_NOW, 0, 0);      /* build 46 */
             /* keep the numbers fresh, and notice a new update while the launcher is open (like Steam) */
             for (int t = 0;; t++) {
                 for (int w = 0; w < 200 && !g_recheck; w++) Sleep(100);   /* every 20 s, or at once when the game closes */
                 InterlockedExchange(&g_recheck, 0);
                 if (g_rescan) break;                 /* build 34: the game was uninstalled: start again from the top */
+                t_open = g_state == ST_RUNNING; if (t_open && !g_open_id[0]) open_id();   /* build 46g: while the game runs, this check says so */
                 char *i2 = http_get(L"/launcher/info", &code);
+                t_open = 0;
                 double nv = 0;
                 if (i2 && code == 200 && json_num(i2, "lobbies", &lob) && json_num(i2, "players", &pl)) {
+                    { double op = -1; g_open_on = json_num(i2, "open", &op) && op >= 0; if (g_open_on) pl = op; }
                     g_lobbies = (int)lob; g_players = (int)pl; g_online = 1;
+                    { double eu = -1; g_eu = json_num(i2, "eu", &eu) ? eu > 0 : -1; }
                     PostMessage(g_wnd, WM_REFRESH, 0, 0);
                 }
                 int newer = i2 && code == 200 && json_num(i2, "version4", &nv) && (int)nv != g_version;
                 free(i2);
                 EnterCriticalSection(&g_gamecs);     /* build 34: (an uninstall can't slip in between this look and the new state) */
                 int again = g_rescan != 0;
-                if (!again && newer && (g_state == ST_READY || g_state == ST_CHECKING)) { InterlockedExchange(&g_play_pending, 0); again = 1; }     /* re-check files -> update */
+                if (!again && newer && (g_state == ST_READY || g_state == ST_CHECKING)) { if (InterlockedExchange(&g_play_pending, 0)) InterlockedExchange(&g_play_after, 1); again = 1; }      /* build 46: Play found an update: the game starts when it is in */     /* re-check files -> update */
                 if (!again && g_state == ST_CHECKING) {     /* build 24: the check after the game closed / after Play: nothing new */
                     set_status(ST_READY, L"Up to date \x2022 version %d", g_version);
                     if (InterlockedExchange(&g_play_pending, 0)) PostMessage(g_wnd, WM_PLAY_NOW, 0, 0);
@@ -1505,12 +1797,14 @@ static void play(void) {                          /* build 24: Play looks for an
         InterlockedExchange(&g_play_pending, 1); set_status(ST_CHECKING, L"Looking for updates..."); InterlockedExchange(&g_recheck, 1); return; }
     play_now();
 }
+static void fr_let_go(void);
 static void play_now(void) {
+    fr_let_go();                                  /* build 46: the friends list lets go of Steam before the game starts */
     if (game_running()) { if (!g_stay_open) ShowWindow(g_wnd, SW_HIDE); start_monitor(); return; }
     if (!steam_running()) {
-        int a = MessageBoxW(g_wnd, L"Steam isn't running.\n\n"
+        int a = MessageBoxW(g_wnd, TR(L"Steam isn't running.\n\n"
                                    L"Yes  -  open Steam (then press Play again when it's ready)\n"
-                                   L"No  -  play without Steam (Mac or Linux without Steam: GameHub, CrossOver, Wine)",
+                                   L"No  -  play without Steam (Mac or Linux without Steam: GameHub, CrossOver, Wine)"),
                             L"PSO UE4 Launcher", MB_YESNOCANCEL | MB_ICONQUESTION);
         if (a == IDYES) { ShellExecuteW(NULL, L"open", L"steam://open/main", NULL, NULL, SW_SHOWNORMAL); return; }
         if (a != IDNO) return;
@@ -1518,7 +1812,7 @@ static void play_now(void) {
     wchar_t exe[MAX_PATH * 2]; swprintf(exe, MAX_PATH * 2, L"%ls\\ProSoccerOnline.exe", g_game);
     STARTUPINFOW si = { sizeof si }; PROCESS_INFORMATION pi;
     if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, g_game, &si, &pi)) {
-        MessageBoxW(g_wnd, L"Could not start the game. Restart the launcher to repair the files.", L"PSO UE4 Launcher", MB_ICONERROR);
+        MessageBoxW(g_wnd, TR(L"Could not start the game. Restart the launcher to repair the files."), L"PSO UE4 Launcher", MB_ICONERROR);
         return;
     }
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
@@ -1609,7 +1903,7 @@ int WINAPI GdipDrawEllipse(void *, void *, float, float, float, float);
 int WINAPI GdipDrawLine(void *, void *, float, float, float, float);
 
 #define ARGB(a, r, g, b) ((DWORD)(((a) << 24) | ((r) << 16) | ((g) << 8) | (b)))
-static void *g_banner, *g_avatar, *g_backdrop, *g_logo;
+static void *g_banner, *g_avatar, *g_backdrop, *g_logo, *g_bl;
 static void *g_pso_bg, *g_pso_emblem, *g_pso_ic[3];      /* build 39, the PSO UE4 look: the game's stadium picture, its logo, three of its menu signs (gears, back, play) */
 static CRITICAL_SECTION g_imgcs;
 
@@ -1704,7 +1998,7 @@ static void make_fonts(void) {
  *   Nebula     - deep space: gas clouds and stars at three depths, dark glass with a travelling glow
  *   Sayo       - polka dots and hearts (the skin of build 34, as it was)
  * The colours that say something (online green, offline red) keep their meaning in every look. */
-#define NTHEMES 7
+#define NTHEMES 8
 typedef struct {
     void (*fonts)(void);                                    /* its fonts, made again for this screen's scale */
     void (*layout)(void);                                   /* fills L from L.W and L.H */
@@ -1724,8 +2018,8 @@ typedef struct {
     const char *was[2];                                     /* looks of build 34 that now mean this one */
     const Skin *skin;
 } Theme;
-static const Skin SK_PSO, SK_FLOOD, SK_AURORA, SK_DUSK, SK_ABYSS, SK_NEBULA, SK_SAYO;
-enum { T_PSO, T_FLOOD, T_AURORA, T_DUSK, T_ABYSS, T_NEBULA, T_SAYO };
+static const Skin SK_PSO, SK_FLOOD, SK_AURORA, SK_DUSK, SK_ABYSS, SK_NEBULA, SK_SAYO, SK_LOADER;
+enum { T_PSO, T_FLOOD, T_AURORA, T_DUSK, T_ABYSS, T_NEBULA, T_SAYO, T_LOADER };
 static const Theme THEMES[NTHEMES] = {
     { "pso", L"PSO UE4", L"The look of the game itself", 0x1A1A1D, 0xFFFFFF, 0xA6A6AE, 0x000000, 0.62f, { NULL, NULL }, &SK_PSO },
     { "floodlight", L"Floodlight", L"A night match under the lights", 0x050506, 0xFFFFFF, 0xA3A3AD, 0x000000, 0.66f, { "classic", NULL }, &SK_FLOOD },
@@ -1734,8 +2028,10 @@ static const Theme THEMES[NTHEMES] = {
     { "abyss", L"Abyss", L"Light falling into deep water", 0x02101A, 0xEAF8FF, 0x9DBFCC, 0x010A12, 0.60f, { "pitch", NULL }, &SK_ABYSS },
     { "nebula", L"Nebula", L"Drifting through deep space", 0x07070C, 0xF4F3FA, 0xA9A6B9, 0x040408, 0.60f, { NULL, NULL }, &SK_NEBULA },
     { "sayo", L"Sayo", L"Polka dots and hearts", 0x1D0F1B, 0xFFEAF3, 0xC79BB1, 0x12070F, 0.59f, { NULL, NULL }, &SK_SAYO },
+    { "loader", L"Loader", L"Black and white glass", 0x070708, 0xF0F0F2, 0x8E8E8E, 0x000000, 0.0f, { NULL, NULL }, &SK_LOADER },      /* build 46: the only look */
 };
 #define TH (&THEMES[g_theme])
+#define IS_LOADER (TH->skin == &SK_LOADER)
 static void skins_fonts(void) { for (int i = 0; i < NTHEMES; i++) { int same = 0; for (int k = 0; k < i; k++) same |= THEMES[k].skin->fonts == THEMES[i].skin->fonts; if (!same) THEMES[i].skin->fonts(); } }
 #define XA(a, rgb) ((DWORD)(((DWORD)(a) << 24) | ((DWORD)(rgb) & 0xFFFFFFu)))                    /* a colour at a strength 0 .. 255, for GDI+ */
 #define XC(rgb) RGB(((rgb) >> 16) & 255, ((rgb) >> 8) & 255, (rgb) & 255)                        /* a colour for text */
@@ -1779,16 +2075,19 @@ static void fmt_hours(long long minutes, wchar_t *out, int cap) {
     wchar_t grp[48]; int n = (int)wcslen(num), j = 0;
     for (int i = 0; i < n; i++) { grp[j++] = num[i]; if ((n - i - 1) % 3 == 0 && i != n - 1) grp[j++] = L','; }
     grp[j] = 0;
-    swprintf(out, cap, L"%ls.%d hours", grp, dec);
+    if (g_lang) { for (wchar_t *q = grp; *q; q++) if (*q == L',') *q = L'.'; swprintf(out, cap, L"%ls,%d saat", grp, dec); }
+    else swprintf(out, cap, L"%ls.%d hours", grp, dec);
 }
 static void fmt_last(long long t, wchar_t *out, int cap) {
-    if (t <= 0) { wcscpy(out, L"Never"); return; }
+    if (t <= 0) { wcscpy(out, TR(L"Never")); return; }
     __time64_t now = _time64(NULL), tt = t; struct tm a, b;
     _localtime64_s(&a, &tt); _localtime64_s(&b, &now);
+    static const wchar_t *mtr[] = { L"Oca", L"\x015Eub", L"Mar", L"Nis", L"May", L"Haz", L"Tem", L"A\x011Fu", L"Eyl", L"Eki", L"Kas", L"Ara" };
     static const wchar_t *mon[] = { L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun", L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec" };
     __time64_t mid = now - (b.tm_hour * 3600 + b.tm_min * 60 + b.tm_sec);
-    if (tt >= mid) wcscpy(out, L"Today");
-    else if (tt >= mid - 86400) wcscpy(out, L"Yesterday");
+    if (tt >= mid) wcscpy(out, TR(L"Today"));
+    else if (tt >= mid - 86400) wcscpy(out, TR(L"Yesterday"));
+    else if (g_lang) { if (a.tm_year == b.tm_year) swprintf(out, cap, L"%d %ls", a.tm_mday, mtr[a.tm_mon]); else swprintf(out, cap, L"%d %ls %d", a.tm_mday, mtr[a.tm_mon], a.tm_year + 1900); }
     else if (a.tm_year == b.tm_year) swprintf(out, cap, L"%ls %d", mon[a.tm_mon], a.tm_mday);
     else swprintf(out, cap, L"%ls %d, %d", mon[a.tm_mon], a.tm_mday, a.tm_year + 1900);
 }
@@ -1803,7 +2102,10 @@ static void fmt_last(long long t, wchar_t *out, int cap) {
 #define NPARTS 8
 typedef struct { int W, H, M, tb, srow, nparts, setpad, ipad; unsigned dlmask;      /* ipad: how far a button's glow or shadow reaches beyond its box; dlmask: the parts a download's progress changes (bit k = part k) */
                  RECT hero, act, play, bmin, bclose, notes, server, title, gear, change, set, sclose, tog[2], sw[NTHEMES], sfolder, sunin;
-                 RECT logo, ntext, part[NPARTS]; } Layout;
+                 RECT logo, ntext, part[NPARTS];
+                 RECT tab[4], steam, bdisc, bleag, dmenu, drow[2], lang[2], eu, eu2, na, srvrow, friends, you, nlink, status, brepair;      /* build 46: the loader's own boxes */
+                 RECT secseg[2], greset, gsty[6], gsl[5], gtn[8], gtog;      /* build 46d: Settings > General / Glass, and the Glass controls */
+                 int pdx[NPARTS], pdy[NPARTS], fly; unsigned norise; } Layout;      /* fly: parts come in from pdx/pdy (-1, 0, 1); norise: parts that only fade */
 static Layout L;
 static int g_rr_cap_dummy;
 static void calc_layout_wh(int cw, int ch) {
@@ -1824,9 +2126,17 @@ static int set_card(int cw, int head, int row, int foot) {
 }
 
 /* ------------------------------------------------------------ interaction state */
-enum { HOT_NONE, HOT_PLAY, HOT_MIN, HOT_CLOSE, HOT_GEAR, HOT_CHANGE, HOT_SCLOSE, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_SUNIN,
+enum { HOT_NONE, HOT_PLAY, HOT_MIN, HOT_CLOSE, HOT_GEAR, HOT_CHANGE, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_NLINK,
+       HOT_SCLOSE, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_SUNIN, HOT_REPAIR, HOT_LANG0, HOT_LANG1,
+       HOT_SEC0, HOT_SEC1, HOT_GRESET, HOT_GSTY0, HOT_GSTY_LAST = HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL_LAST = HOT_GSL0 + 4, HOT_GTN0, HOT_GTN_LAST = HOT_GTN0 + 7, HOT_GGLINT, HOT_SEC2, HOT_WAL0, HOT_WAL_LAST = HOT_WAL0 + 4,      /* build 46d; 46g: Settings > Wallpaper */
        HOT_THEME, HOT_THEME_LAST = HOT_THEME + NTHEMES - 1, HOT_SOUT, HOT_COUNT };      /* HOT_THEME + i = the sign of look i in the picker */
 static int g_settings;               /* the settings card is open */
+static int g_page;                   /* build 46: the tab shown: 0 Play, 1 Patch notes, 2 Servers, 3 Settings */
+static int g_dmenu; static float av_dm;
+typedef struct { float frost, refr, rim, see, tinta; int tint, glint; } GlassOpt;      /* build 46d: the liquid glass the player set (th_loader.h) */
+static const GlassOpt LG_DEF = { 0.30f, 1.0f, 1.0f, 0.85f, 0.55f, 0, 0 };      /* build 46e: Apple - clear, a little frost, the light stays still */
+static GlassOpt g_glo = { 0.25f, 1.0f, 1.0f, 0.75f, 0.55f, 0, 1 };
+static int g_setsec, g_drag, g_wall;                                             /* Settings: 0 General, 1 Glass; the Glass slider held (its HOT_ number, 0 = none) */      /* build 46b: the Discord choice is open; how far it has come */
 /* before the first install the play bar shows where the game will go, with a button to change it */
 static int loc_shown(void) { return !g_installed_once && g_state != ST_DOWNLOADING && !(g_state == ST_NEED && g_done > 0); }
 static int g_hot, g_pressed, g_scroll, g_content_h, g_scroll_max;
@@ -1897,22 +2207,31 @@ static int uninstall_possible(void) {
 }
 static const wchar_t *btn_text(void) {
     switch (g_state) {
-    case ST_CONNECTING: return L"CONNECTING";
-    case ST_CHECKING:   return L"CHECKING";
-    case ST_NEED:       return g_installed_once ? L"UPDATE" : L"INSTALL";
-    case ST_DOWNLOADING:return L"DOWNLOADING";
-    case ST_READY:      return L"PLAY";
-    case ST_RUNNING:    return L"RUNNING";
-    case ST_WAITING:    return L"WAITING";
-    default:            return L"RETRY";
+    case ST_CONNECTING: return TR(L"CONNECTING");
+    case ST_CHECKING:   return TR(L"CHECKING");
+    case ST_NEED:       return TR(g_installed_once ? L"UPDATE" : L"INSTALL");
+    case ST_DOWNLOADING:return TR(L"DOWNLOADING");
+    case ST_READY:      return TR(L"PLAY");
+    case ST_RUNNING:    return TR(L"RUNNING");
+    case ST_WAITING:    return TR(L"WAITING");
+    default:            return TR(L"RETRY");
     }
 }
 static int btn_enabled(void) { return !g_updating && (g_state == ST_NEED || g_state == ST_READY || g_state == ST_OFFLINE || g_state == ST_ERROR || g_state == ST_WAITING); }
 /* does this thing answer to the mouse and the keyboard right now */
 static int item_live(int it) {
+    if (g_theme == T_LOADER) {                                           /* build 46d: Settings shows General or Glass */
+        if (it == HOT_SEC0 || it == HOT_SEC1) return g_settings;
+        if (it == HOT_SEC2) return g_settings && g_gpu;                 /* build 46g: Wallpaper (the card's look only) */
+        if (it >= HOT_WAL0 && it <= HOT_WAL_LAST) return g_settings && g_gpu && g_setsec == 2;
+        if (it >= HOT_GRESET && it <= HOT_GGLINT) return g_settings && g_setsec == 1 && (it != HOT_GSL_LAST || g_glo.tint != 0);
+        if (it >= HOT_TOG1 && it <= HOT_LANG1 && g_setsec != 0) return 0; }
     switch (it) {
     case HOT_NONE: case HOT_SOUT: return 0;
-    case HOT_PLAY: return btn_enabled();
+    case HOT_PLAY: return btn_enabled() || (IS_LOADER && g_state == ST_DOWNLOADING);      /* build 46: during an update it arms "start the game when it's in" */
+    case HOT_REPAIR: return g_state == ST_READY && g_installed_once && !g_updating && !g_monitoring && !g_play_pending && !game_running();
+    case HOT_NLINK: return g_page == 0 && !g_settings && !IsRectEmpty(&L.nlink);
+    case HOT_DUE4: case HOT_LEAG: return g_dmenu;
     case HOT_CHANGE: return loc_shown() && g_state == ST_NEED && !g_updating;
     case HOT_SFOLDER: return g_have_dir;
     case HOT_SUNIN: return uninstall_possible();
@@ -1942,8 +2261,8 @@ static void view_get(View *v) {
         LONGLONG done = g_done, total = g_total; double fr = total ? (double)done / (double)total : 0; if (fr > 1) fr = 1; if (fr < 0) fr = 0;
         v->fr = fr;
         if (st == ST_DOWNLOADING && g_speed > 1) { double left = (double)(total - done) / g_speed;
-            if (left < 60) swprintf(v->sp, 96, L"%.1f MB/s  \x2022  %d sec left", g_speed / 1048576.0, (int)left + 1);
-            else swprintf(v->sp, 96, L"%.1f MB/s  \x2022  %d min left", g_speed / 1048576.0, (int)(left / 60) + 1); }
+            if (left < 60) swprintf(v->sp, 96, TR(L"%.1f MB/s  \x2022  %d sec left"), g_speed / 1048576.0, (int)left + 1);
+            else swprintf(v->sp, 96, TR(L"%.1f MB/s  \x2022  %d min left"), g_speed / 1048576.0, (int)(left / 60) + 1); }
         swprintf(v->amt, 64, L"%.2f / %.2f GB", (double)done / 1073741824.0, (double)total / 1073741824.0);
         swprintf(v->pct, 16, L"%d%%", (int)(fr * 100));
     }
@@ -1961,13 +2280,13 @@ static void view_get(View *v) {
     v->ver = g_version; if (g_version) swprintf(v->vtxt, 32, L"VERSION %d", g_version);
     v->have_dir = g_have_dir;
     v->can_unin = uninstall_possible();
-    v->unin_sub = v->can_unin ? (g_unin_left && !g_installed_once ? L"Some files were in use and are still there. Close what uses them, then press Uninstall again."
+    v->unin_sub = TR(v->can_unin ? (g_unin_left && !g_installed_once ? L"Some files were in use and are still there. Close what uses them, then press Uninstall again."
                                                                   : L"Deletes the game files from this PC. Your launcher settings stay.")
                               : !g_installed_once ? L"The game isn't installed on this PC."
-                              : L"Not while the game is running or its files are being checked or downloaded.";
+                              : L"Not while the game is running or its files are being checked or downloaded.");
     {   static wchar_t fpw[24]; if (!fpw[0]) { unsigned char d[32]; char hx[65]; if (sha256_buf(FILES_PUB, 64, d)) { hex_of(d, 8, hx);
             for (int i = 0, k = 0; i < 16; i++) { if (i && !(i % 4)) fpw[k++] = L' '; fpw[k++] = (wchar_t)toupper((unsigned char)hx[i]); fpw[k] = 0; } } }
-        swprintf(v->foot, 160, L"Launcher build %d  \x2022  Updates approved by " APPROVER_NAME L"  \x2022  key %ls", PSO_BUILD, fpw); }
+        swprintf(v->foot, 160, TR(L"Launcher build %d  \x2022  Updates approved by " APPROVER_NAME L"  \x2022  key %ls"), PSO_BUILD, fpw); }
 }
 /* the words of the Settings card (the same in every look) */
 static const wchar_t *SET_T[2] = { L"Keep the launcher open while playing", L"Animations" };
@@ -2172,6 +2491,11 @@ static int look_pic(void *G, RECT r, int i) {                            /* look
 #include "th_dusk.h"
 #include "th_abyss.h"
 #include "th_nebula.h"
+/* build 46: the glass (the screen behind the window, blurred) and the friends playing PSO, for the loader look */
+static CRITICAL_SECTION g_glcs; static uint32_t *g_gl; static int g_glw, g_glh; static RECT g_glmon; static POINT g_wpos; static unsigned g_gl_seq;      /* (build 46d: one more with each new picture) */
+static const uint32_t *g_wallpx_ro;                                      /* the kept wall's pixels */
+static CRITICAL_SECTION g_frcs; static wchar_t g_fr_names[8][48]; static int g_fr_n, g_fr_more, g_fr_state;      /* state: 0 looking, 1 read, 2 no Steam, 3 no game */
+#include "th_loader.h"
 
 /* ------------------------------------------------------------ the Sayo skin (build 34; since build 35 behind the same table as the other looks)
  * Sayo is not a set of colours for the flat look, it is a look of its own - the night mode of the owner's other app:
@@ -2882,7 +3206,7 @@ static void bg_fill(HDC m, int x, int y, int w, int h) {                /* the w
 static void bg_ensure(HDC ref) {
     void *ban; EnterCriticalSection(&g_imgcs); ban = g_banner; LeaveCriticalSection(&g_imgcs);
     if (g_lbg.dc && g_lbg.w == L.W && g_lbg.h == L.H && g_bg_theme == g_theme && ban == g_bg_banner) return;
-    layer_fit(&g_lbg, ref, L.W, L.H); layer_fit(&g_lwall, ref, L.W, L.H); g_bg_theme = g_theme; g_bg_banner = ban; g_bgpx_ro = g_lbg.px;
+    layer_fit(&g_lbg, ref, L.W, L.H); layer_fit(&g_lwall, ref, L.W, L.H); g_bg_theme = g_theme; g_bg_banner = ban; g_bgpx_ro = g_lbg.px; g_wallpx_ro = g_lwall.px;
     if (!g_lbg.px || !g_lwall.px) return;
     for (size_t i = 0, n = (size_t)(L.W > 0 ? L.W : 1) * (size_t)(L.H > 0 ? L.H : 1); i < n; i++) g_lbg.px[i] = 0xFF000000u | TH->bg;
     if (L.W >= 64 && L.H >= 64) { Surf s = surf_make(g_lbg.px, L.W, L.H, NULL); void *G = graphics_on(g_lbg.dc);
@@ -2944,10 +3268,85 @@ static void settings_over(Surf *f) {
                 if (dr | dg | db) px_plus(q + xx, dr, dg, db); } } }
     sf_from_scaled(f, g_lset.px, L.set, sc, dy, a);
 }
+static void gl_blur(uint32_t *p, int w, int h, int r);
+/* ---- build 46e: Apple's motion for the loader look. What moves is only what lies on the window's picture (the glass, the
+   words): each is laid over the picture as the difference it makes, so the silk itself never slides or tears. */
+static double g_tr_page_t0 = -1;                                         /* this page fade is a page change */
+static void ap_delta(Surf *f, const uint32_t *src, const uint32_t *wl, RECT r, float sc, float dx, float dy, float a) {
+    if (!src || !wl || a <= 0.003f || sc <= 0.05f) return;
+    float cx = (float)(r.left + r.right) * 0.5f, cy = (float)(r.top + r.bottom) * 0.5f, inv = 1.0f / sc, hw = (float)(r.right - r.left) * 0.5f * sc, hh = (float)(r.bottom - r.top) * 0.5f * sc;
+    int X0 = imax(f->x0, (int)floorf(cx + dx - hw)), X1 = imin(f->x1, (int)ceilf(cx + dx + hw)), Y0 = imax(f->y0, (int)floorf(cy + dy - hh)), Y1 = imin(f->y1, (int)ceilf(cy + dy + hh)), ka = a >= 1 ? 256 : (int)(a * 256.0f);
+    if (r.right - r.left < 2 || r.bottom - r.top < 2) return;
+    for (int yy = Y0; yy < Y1; yy++) { float sy = cy + ((float)yy + 0.5f - cy - dy) * inv - 0.5f; int y0 = (int)floorf(sy), fy = (int)((sy - (float)y0) * 256.0f);
+        if (y0 < r.top) { y0 = r.top; fy = 0; } if (y0 >= r.bottom - 1) { y0 = r.bottom - 2; fy = 256; } if (y0 < 0 || y0 + 1 >= f->H) continue;
+        uint32_t *q = f->px + (size_t)yy * f->W; size_t o0 = (size_t)y0 * f->W, o1 = o0 + f->W;
+        for (int xx = X0; xx < X1; xx++) { float sx = cx + ((float)xx + 0.5f - cx - dx) * inv - 0.5f; int x0 = (int)floorf(sx), fx = (int)((sx - (float)x0) * 256.0f);
+            if (x0 < r.left) { x0 = r.left; fx = 0; } if (x0 >= r.right - 1) { x0 = r.right - 2; fx = 256; } if (x0 < 0 || x0 + 1 >= f->W) continue;
+            uint32_t s00 = src[o0 + x0], s01 = src[o0 + x0 + 1], s10 = src[o1 + x0], s11 = src[o1 + x0 + 1], w00 = wl[o0 + x0], w01 = wl[o0 + x0 + 1], w10 = wl[o1 + x0], w11 = wl[o1 + x0 + 1], c = q[xx]; int ch[3];
+            for (int i = 0; i < 3; i++) { int sh = i * 8;
+                int sv = ((int)((s00 >> sh) & 255) * (256 - fx) + (int)((s01 >> sh) & 255) * fx) * (256 - fy) + ((int)((s10 >> sh) & 255) * (256 - fx) + (int)((s11 >> sh) & 255) * fx) * fy;
+                int wv = ((int)((w00 >> sh) & 255) * (256 - fx) + (int)((w01 >> sh) & 255) * fx) * (256 - fy) + ((int)((w10 >> sh) & 255) * (256 - fx) + (int)((w11 >> sh) & 255) * fx) * fy;
+                int v = (int)((c >> sh) & 255) + ((((sv - wv) >> 16) * ka) >> 8); ch[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
+            q[xx] = 0xFF000000u | ((uint32_t)ch[2] << 16) | ((uint32_t)ch[1] << 8) | (uint32_t)ch[0]; } }
+}
+static uint32_t *ap_ib, *ap_wb; static int ap_ibw, ap_ibh;               /* the opening: the window and its picture, blurred - the glass forms out of them */
+static void ap_intro(HDC m, Surf *f) {
+    double t = intro_t(); RECT full = { 0, 0, L.W, L.H }; size_t n = (size_t)L.W * L.H;
+    g_fx_since = now_s();
+    if (!ap_ib || ap_ibw != L.W || ap_ibh != L.H) { free(ap_ib); free(ap_wb); ap_ib = (uint32_t *)malloc(n * 4); ap_wb = (uint32_t *)malloc(n * 4); ap_ibw = L.W; ap_ibh = L.H;
+        if (ap_ib && ap_wb) { memcpy(ap_ib, g_lui.px, n * 4); memcpy(ap_wb, g_lwall.px, n * 4); gl_blur(ap_ib, L.W, L.H, imax(2, S(10))); gl_blur(ap_wb, L.W, L.H, imax(2, S(10))); }
+        else { free(ap_ib); free(ap_wb); ap_ib = ap_wb = NULL; } }
+    for (size_t i = 0; i < n; i++) f->px[i] = 0xFF000000u;
+    {   float e = seg(t, 0.0, 0.62); sf_from_scaled(f, g_lwall.px, full, 1.06f - 0.06f * e, 0, e); }      /* the picture comes up out of the dark, settling */
+    for (int k = 0; k < L.nparts; k++) { if (L.norise >> k & 1) continue;
+        RECT pr = L.part[k]; int hero = g_page != 1 && g_page != 2 && k == 6, card = k >= 2 && !hero;
+        double st = k == 0 ? 0.10 : k == 1 ? 0.24 : hero ? 0.30 : 0.40 + 0.07 * (k - 2);
+        float lin = (float)((t - st) / 0.62); lin = lin < 0 ? 0 : lin > 1 ? 1 : lin; if (lin <= 0.002f) continue;
+        float al = ease_out(fminf(1, lin * 1.8f)), sh = ease_out(lin), sc = card ? 0.90f + 0.10f * ease_back(lin) : 1.0f;
+        float dx = k == 0 ? -(1 - ease_out(lin)) * SF(18) : 0, dy = k == 0 ? 0 : (1 - ease_out(lin)) * (card ? SF(10) : SF(14));
+        if (ap_ib && sh < 0.999f) ap_delta(f, ap_ib, ap_wb, pr, sc, dx, dy, al * (1 - sh));      /* first blurred, then sharp: the glass forms */
+        ap_delta(f, g_lui.px, g_lwall.px, pr, sc, dx, dy, al * sh); }
+    sf_from(f, g_lui.px, full, 0, 0, seg(t, 1.06, 0.26));
+    if (t > 0.9) { g_fx_dyn = 1; TH->skin->fx(m, f, 0.0f); }
+    GdiFlush();
+    if (t >= 1.34) { g_intro_on = 0; free(ap_ib); free(ap_wb); ap_ib = ap_wb = NULL; }
+}
+/* a press: light spreads from the finger across the glass, and its edge swells (Liquid Glass) */
+static int ap_pr_item; static float ap_pr_x, ap_pr_y, ap_pr_rad; static double ap_pr_t0, ap_pr_up = -1; static RECT ap_pr_rc;
+static int ap_press_box(int it, RECT *r, float *rad) {
+    if (it == HOT_PLAY) { *r = L.play; *rad = (float)(r->bottom - r->top) * 0.5f; return 1; }
+    if (it == HOT_NLINK && !IsRectEmpty(&L.nlink)) { *r = L.nlink; *rad = (float)(r->bottom - r->top) * 0.5f; return 1; }
+    if (it >= HOT_TAB0 && it <= HOT_TAB3) { *r = L.tab[it - HOT_TAB0]; *rad = SF(10); return 1; }
+    if (it == HOT_DISC) { *r = L.bdisc; *rad = SF(10); return 1; }
+    if (it == HOT_DUE4 || it == HOT_LEAG) { *r = L.drow[it == HOT_LEAG]; *rad = SF(10); return 1; }
+    if (it == HOT_SEC0 || it == HOT_SEC1) { *r = L.secseg[it - HOT_SEC0]; *rad = SF(8); return 1; }
+    return 0;
+}
+static int ap_press_live(RECT *out) {
+    double now = now_s();
+    if (IS_LOADER && g_motion && g_pressed && g_pressed != ap_pr_item) { RECT r; float rad; if (ap_press_box(g_pressed, &r, &rad)) { ap_pr_item = g_pressed; ap_pr_rc = r; ap_pr_rad = rad; ap_pr_x = (float)g_mouse.x; ap_pr_y = (float)g_mouse.y; ap_pr_t0 = now; ap_pr_up = -1; } }
+    if (ap_pr_item && g_pressed != ap_pr_item && ap_pr_up < 0) ap_pr_up = now;
+    if (ap_pr_item && ap_pr_up >= 0 && now - ap_pr_up > 0.55) ap_pr_item = 0;
+    if (!ap_pr_item) return 0; *out = rc_grow(ap_pr_rc, S(10), S(10)); return 1;
+}
+static void ap_press(Surf *f) {
+    if (!ap_pr_item) return;
+    double now = now_s(); float age = (float)(now - ap_pr_t0), fade = ap_pr_up < 0 ? 1.0f : 1.0f - (float)((now - ap_pr_up) / 0.55), in = ease_out(fminf(1, age / 0.14f));
+    fade = fade < 0 ? 0 : fade; if (fade * in <= 0.003f) return;
+    const float D = SF(1); RECT r = ap_pr_rc; float hw = (float)(r.right - r.left) * 0.5f, hh = (float)(r.bottom - r.top) * 0.5f, cx = (float)r.left + hw, cy = (float)r.top + hh, rad = fminf(ap_pr_rad, fminf(hw, hh));
+    float R = 16 * D + 300 * D * ease_out(fminf(1, age / 0.7f)), I = (ap_pr_item == HOT_PLAY ? 0.32f : 0.20f) * fade * in, sw = 0.30f * fade * in; uint32_t col = ap_pr_item == HOT_PLAY ? 0xB8D4FF : 0xFFFFFF;
+    for (int yy = imax(f->y0, r.top - S(8)); yy < imin(f->y1, r.bottom + S(8)); yy++) { uint32_t *row = f->px + (size_t)yy * f->W; float fy = (float)yy + 0.5f;
+        for (int xx = imax(f->x0, r.left - S(8)); xx < imin(f->x1, r.right + S(8)); xx++) { float fx = (float)xx + 0.5f, d = lg_sdf(fx - cx, fy - cy, hw, hh, rad, NULL, NULL);
+            if (d < 0.75f * D) { float cov = 1 - lg_ss(-0.75f * D, 0.75f * D, d), ddx = fx - ap_pr_x, ddy = fy - ap_pr_y, dist = sqrtf(ddx * ddx + ddy * ddy), q = (dist - R) / (12 * D);
+                float a = I * (0.8f * expf(-dist * dist / (2 * 0.3f * R * R)) + (fabsf(q) < 3 ? 0.55f * expf(-q * q) : 0)) + sw * 0.5f * lg_ss(-3 * D, 0, d);
+                if (a > 0.003f) px_over(row + xx, col, fminf(1, a) * cov); }
+            else if (d < 8 * D) { float a = sw * expf(-d / (2.2f * D)); if (a > 0.003f) px_over(row + xx, 0xFFFFFF, a); } } }      /* (the edge swells: a soft light just outside it) */
+}
 /* another look was picked: the old one, as it was on screen, fades away over the new one - in the pixel look in small squares */
 static void theme_over(Surf *f) {
     double p = (now_s() - g_theme_t0) / TR_LEN;
     if (p < 0 || p >= 1 || !g_ltr.px || g_ltr.w != L.W || g_ltr.h != L.H) return;
+    if (IS_LOADER && g_tr_page_t0 == g_theme_t0) return;                 /* build 46e: a page change is drawn in compose */
     if (TH->skin->card == 2) {
         static const unsigned char bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
         int unit = imax(1, (int)(2.0f * DP + 0.25f)) * 2, lim = (int)(p * 17.0);
@@ -2957,6 +3356,7 @@ static void theme_over(Surf *f) {
     RECT full = { 0, 0, L.W, L.H }; sf_from(f, g_ltr.px, full, 0, 0, 1.0f - ease_io((float)p));
 }
 static void compose_intro(HDC m, Surf *f) {                             /* the opening: the logo arrives in the middle with the name under it, flies to its place, the parts rise */
+    if (IS_LOADER) { ap_intro(m, f); return; }                          /* build 46e */
     double t = intro_t(); void *G; RECT full = { 0, 0, L.W, L.H }, tl = L.logo;
     int dark = (((TH->bg >> 16) & 255) * 77 + ((TH->bg >> 8) & 255) * 150 + (TH->bg & 255) * 29) >> 8 < 128;
     g_fx_since = now_s();                                                /* (a look's slow movement comes in when the opening is over) */
@@ -2970,9 +3370,16 @@ static void compose_intro(HDC m, Surf *f) {                             /* the o
     if (dark && t < 1.42) glow_px(f->px, L.W, L.H, cx, cy, sz * 0.5f + (float)S(120) * (1 - fly), 46.0f * in * (1 - fly));      /* the soft light behind the logo */
     int all_in = 0;
     double gapk = L.nparts > 5 ? 0.34 / (double)(L.nparts - 1) : 0.085;
+    if (L.fly) { int last = L.nparts - 1; while (last > 0 && (L.norise >> last & 1)) last--;      /* (the last part that moves decides when all are in) */
+        if (seg(t, 0.96 + gapk * last, 0.60) > 0.985f) all_in = 1; }
     for (int k = 0; k < L.nparts; k++) {                                 /* each part rises into place and comes out of the dark, one after the other */
         float e = seg(t, 0.96 + gapk * k, 0.60); if (e <= 0.004f) continue;
         int dy = (int)((1 - e) * (float)S(30));
+        if (L.fly) { if (L.norise >> k & 1) continue;                    /* build 46: from its own side */
+            int dx = (int)((1 - e) * (float)S(44)) * L.pdx[k]; dy = (int)((1 - e) * (float)S(30)) * L.pdy[k];
+            sf_from(f, g_lui.px, L.part[k], dx, dy, e);
+            if (k == 0 && t < 1.40) sf_from(f, g_lbg.px, rc_grow(tl, S(8), S(8)), dx, dy, e);
+            if (k == L.nparts - 1 && e > 0.985f) all_in = 1; continue; }
         if (TH->skin == &SK_PSO) ps_rise(f, g_lui.px, g_lwall.px, k, dy, e, t);      /* build 39: its parts lie open on the stadium - only what is not stadium rises, and its logo waits for the opening's */
         else { sf_from(f, g_lui.px, L.part[k], 0, dy, e);
             if (k == 0 && t < 1.40) sf_from(f, g_lbg.px, rc_grow(tl, 1, 1), 0, dy, e); }      /* the logo is still on its way to this spot */
@@ -3018,18 +3425,26 @@ static void compose(HDC m, uint32_t *px) {                              /* one f
         for (int k = 0; k < L.nparts; k++) {
             double p = (ot - 0.028 * (L.nparts - 1 - k)) / 0.25; if (p < 0) p = 0; if (p > 1) p = 1;
             float e = 1.0f - (float)(p * p * p);
-            if (TH->skin == &SK_PSO) ps_rise(&f, g_lui.px, g_lwall.px, k, (int)((1 - e) * (float)S(24)), e, -1.0);      /* build 39: as in the opening */
+            if (L.fly) { if (!(L.norise >> k & 1)) sf_from(&f, g_lui.px, L.part[k], (int)((1 - e) * (float)S(36)) * L.pdx[k], (int)((1 - e) * (float)S(24)) * L.pdy[k], e); }
+            else if (TH->skin == &SK_PSO) ps_rise(&f, g_lui.px, g_lwall.px, k, (int)((1 - e) * (float)S(24)), e, -1.0);      /* build 39: as in the opening */
             else sf_from(&f, g_lui.px, L.part[k], 0, (int)((1 - e) * (float)S(24)), e);
         }
         g_fx_dyn = 0; TH->skin->fx(m, &f, fade * (1.0f - seg(ot, 0.0, 0.12))); g_fx_dyn = 1;      /* (what drifts goes first) */
         return;
     }
     sf_from(&f, g_lui.px, full, 0, 0, 1.0f);
+    if (IS_LOADER && g_tr_page_t0 == g_theme_t0 && g_ltr.px && g_ltr.w == L.W && g_ltr.h == L.H) {      /* build 46e: a page change - the old page shrinks a little and fades, the new one rises in */
+        double p = (now_s() - g_theme_t0) / TR_LEN;
+        if (p >= 0 && p < 1) { RECT pg = { S(LO_SB), 0, L.W, L.H }; float e = ease_out((float)p);
+            sf_from(&f, g_lwall.px, pg, 0, 0, 1.0f);
+            ap_delta(&f, g_ltr.px, g_lwall.px, pg, 1.0f - 0.025f * e, 0, 0, 1 - e);
+            ap_delta(&f, g_lui.px, g_lwall.px, pg, 0.985f + 0.015f * e, 0, (1 - e) * SF(16), e); } }
     if (g_lold.px && g_lold.w == L.W && g_lold.h == L.H)
         for (int k = 0; k < L.nparts; k++) if (g_pf[k] > 0.004f) sf_from(&f, g_lold.px, L.part[k], 0, 0, smooth01(g_pf[k]));
     g_fx_dyn = 1; TH->skin->fx(m, &f, fade);
     GdiFlush();
     settings_over(&f);
+    if (IS_LOADER) { lo_glint(&f); ap_press(&f); }                       /* build 46d; 46e: the press */
     theme_over(&f);
     if (g_outro_on) sf_veil(&f, TH->bg, seg(outro_t(), 0.0, 0.30));       /* closing with Settings open: everything fades together */
 }
@@ -3070,9 +3485,12 @@ static void touch_part_of(HWND h, const RECT *r) {                      /* the p
     if (!any) touch_rc(h, r);
 }
 static void touch_item(HWND h, int item) {                              /* a thing that can be pointed at: its box and what reaches beyond it */
-    const RECT *r = item == HOT_PLAY ? &L.play : item == HOT_CHANGE ? &L.change : item == HOT_MIN ? &L.bmin : item == HOT_CLOSE ? &L.bclose : item == HOT_GEAR ? &L.gear : NULL;
+    const RECT *r = item == HOT_PLAY ? &L.play : item == HOT_CHANGE ? &L.change : item == HOT_MIN ? &L.bmin : item == HOT_CLOSE ? &L.bclose : item == HOT_GEAR ? &L.gear
+                  : item >= HOT_TAB0 && item <= HOT_TAB3 ? &L.tab[item - HOT_TAB0] : item == HOT_DISC ? &L.bdisc : item == HOT_DUE4 ? &L.drow[0] : item == HOT_LEAG ? &L.drow[1] : item == HOT_NLINK ? &L.nlink
+                  : item == HOT_SEC0 ? &L.secseg[0] : item == HOT_SEC1 ? &L.secseg[1] : NULL;
     if (r) { RECT g = rc_grow(*r, L.ipad, L.ipad); touch_rc(h, &g); }
     else if (item >= HOT_SCLOSE && item < HOT_SOUT) touch_set(h);
+    if (g_settings && (item == HOT_DUE4 || item == HOT_LEAG)) touch_set(h);      /* build 46c: the Discord choice lies over the Settings card */
 }
 /* what the window says has changed (the state, the notes, the numbers, the Steam account): its parts fade over from how they were */
 static void content_changed(HWND h) {
@@ -3083,6 +3501,36 @@ static void content_changed(HWND h) {
     touch(h);
 }
 static int hit_item(int x, int y) {
+    if (IS_LOADER) {                                                     /* build 46: the side bar and the window buttons always count; Settings is a page */
+        if (in_rect(&L.bclose, x, y)) return HOT_CLOSE;
+        if (in_rect(&L.bmin, x, y)) return HOT_MIN;
+        if (g_dmenu) { if (in_rect(&L.drow[0], x, y)) return HOT_DUE4; if (in_rect(&L.drow[1], x, y)) return HOT_LEAG; if (in_rect(&L.dmenu, x, y)) return HOT_NONE; }
+        for (int i = 0; i < 4; i++) if (in_rect(&L.tab[i], x, y)) return HOT_TAB0 + i;
+        if (in_rect(&L.bdisc, x, y)) return HOT_DISC;
+        if (g_settings) {
+            if (in_rect(&L.secseg[0], x, y)) return HOT_SEC0;
+            if (in_rect(&L.secseg[1], x, y)) return HOT_SEC1;
+            if (g_setsec == 1) {                                         /* build 46d: Settings > Glass */
+                if (in_rect(&L.greset, x, y)) return HOT_GRESET;
+                for (int i = 0; i < 6; i++) if (in_rect(&L.gsty[i], x, y)) return HOT_GSTY0 + i;
+                for (int i = 0; i < 5; i++) { RECT r = L.gsl[i]; InflateRect(&r, 0, S(6)); if (in_rect(&r, x, y) && (i < 4 || g_glo.tint)) return HOT_GSL0 + i; }
+                for (int i = 0; i < 8; i++) if (in_rect(&L.gtn[i], x, y)) return HOT_GTN0 + i;
+                if (in_rect(&L.gtog, x, y)) return HOT_GGLINT;
+                return HOT_NONE; }
+            if (in_rect(&L.lang[0], x, y)) return HOT_LANG0;
+            if (in_rect(&L.lang[1], x, y)) return HOT_LANG1;
+            if (in_rect(&L.tog[0], x, y)) return HOT_TOG1;
+            if (in_rect(&L.tog[1], x, y)) return HOT_TOG2;
+            if (in_rect(&L.sfolder, x, y)) return HOT_SFOLDER;
+            if (in_rect(&L.brepair, x, y)) return HOT_REPAIR;
+            if (in_rect(&L.sunin, x, y)) return HOT_SUNIN;
+            return HOT_NONE; }
+        if (g_page == 0) {
+            if (in_rect(&L.play, x, y)) return HOT_PLAY;
+            if (loc_shown() && g_state == ST_NEED && in_rect(&L.change, x, y)) return HOT_CHANGE;
+            if (!IsRectEmpty(&L.nlink) && in_rect(&L.nlink, x, y)) return HOT_NLINK; }
+        return HOT_NONE;
+    }
     if (g_settings) {                                                    /* the card is on top: only its own controls count */
         if (in_rect(&L.sclose, x, y)) return HOT_SCLOSE;
         if (in_rect(&L.tog[0], x, y)) return HOT_TOG1;
@@ -3114,11 +3562,27 @@ static int anim_step(HWND h, double dt) {
         if (ch) { touch_item(h, i); moving = 1; } }
     for (int i = 0; i < 2; i++) if (av_go(&av_tog[i], set_on(i) ? 1.0f : 0.0f, dt, 0.055f)) { touch_set(h); moving = 1; }
     for (int i = 0; i < NTHEMES; i++) if (av_go(&av_sel[i], g_theme == i ? 1.0f : 0.0f, dt, 0.06f)) { touch_set(h); moving = 1; }
+    if (IS_LOADER) {                                                     /* build 46d: the Glass knobs glide to a style's values; the switch; the light under the pointer */
+        for (int i = 0; i < 5; i++) { float tv = lg_norm(i); if (av_gsl[i] < 0 || g_drag == HOT_GSL0 + i) av_gsl[i] = tv; else if (av_go(&av_gsl[i], tv, dt, 0.07f)) { touch_set(h); moving = 1; } }
+        if (av_gtog < 0) av_gtog = (float)g_glo.glint; else if (av_go(&av_gtog, g_glo.glint ? 1.0f : 0.0f, dt, 0.055f)) { touch_set(h); moving = 1; }
+        if (!g_glo.glint || !g_motion || !g_mouse_in || g_drag) lg_on = 0;
+        if (av_go(&av_glint, lg_on ? 1.0f : 0.0f, dt, lg_on ? 0.07f : 0.14f)) moving = 1; }
+    if (IS_LOADER && g_page >= 0 && g_page < 4) {                       /* build 46e: the side bar's highlight - an Apple spring (0.38 s, damping 0.8) */
+        float ty = (float)L.tab[g_page].top; RECT sbr = rc_make(0, 0, S(LO_SB), L.H);
+        if (av_sely < 0 || !g_motion) { if (av_sely != ty) { av_sely = ty; av_selv = 0; touch_rc(h, &sbr); } }
+        else if (fabsf(av_sely - ty) > 0.25f || fabsf(av_selv) > 2) {
+            for (int k = 0; k < 4; k++) { float d = (float)dt / 4, a = -273.0f * (av_sely - ty) - 26.4f * av_selv; av_selv += a * d; av_sely += av_selv * d; }
+            touch_rc(h, &sbr); moving = 1; }
+        else if (av_sely != ty) { av_sely = ty; av_selv = 0; touch_rc(h, &sbr); moving = 1; } }
+    if (IS_LOADER) { RECT pr;                                            /* build 46e: a press's light; the clock's rolling digits */
+        if (ap_press_live(&pr)) { InvalidateRect(h, &pr, FALSE); moving = 1; }
+        if (now - lo_roll_t0 < 0.45 && !g_settings) { touch_rc(h, g_page == 2 ? &L.eu2 : &L.eu); moving = 1; } }
     {   float t = g_settings ? 1.0f : 0.0f;
         if (av_set != t) { if (!g_motion) av_set = t; else { float sp = (float)dt / (t > av_set ? 0.26f : 0.17f); av_set = t > av_set ? fminf(t, av_set + sp) : fmaxf(t, av_set - sp); } moving = 1; } }
     {   int dl = g_state == ST_DOWNLOADING || (g_state == ST_NEED && g_done > 0); float fr = dl && g_total > 0 ? clamp01((float)((double)g_done / (double)g_total)) : 0.0f;
         if (!dl || !g_motion || fr < av_prog) av_prog = fr; else approach(&av_prog, fr, dt, 0.20f); }
     if (av_go(&av_scroll, (float)g_scroll, dt, 0.075f)) { touch_rc(h, &L.notes); moving = 1; }
+    if (av_go(&av_dm, g_dmenu ? 1.0f : 0.0f, dt, g_dmenu ? 0.07f : 0.05f)) { RECT g = rc_grow(L.dmenu, S(24), S(24)), u; UnionRect(&u, &g, &L.bdisc); touch_rc(h, &u); if (g_settings) touch_set(h); moving = 1; }
     {   int want = (!g_settings && g_mouse_in && in_rect(&L.notes, g_mouse.x, g_mouse.y)) || now - g_scroll_t0 < 0.9;
         if (av_go(&av_thumb, want ? 1.0f : 0.0f, dt, want ? 0.07f : 0.16f)) { touch_rc(h, &L.notes); moving = 1; }
         if (now - g_scroll_t0 < 0.9) moving = 1; }
@@ -3169,7 +3633,10 @@ static void save_settings(void) {
     FILE *f = _wfopen(p, L"wb"); if (!f) return;
     /* build 36: "gamedir=" is the 2023 game's folder (older launchers still read it), "gamedir164=" is 1.6.4's */
     if (old[0]) fprintf(f, "gamedir=%s\r\n", old);
-    fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\nlookgen=%d\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, LOOK_GEN); fclose(f);      /* build 39: "lookgen=" - see first_look */
+    fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\nlookgen=%d\r\nlang=%s\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, LOOK_GEN, g_lang ? "tr" : "en");
+    fprintf(f, "wallpaper=%d\r\n", g_wall);      /* build 46g */
+    if (g_backup[0]) { char bk[256]; WideCharToMultiByte(CP_UTF8, 0, g_backup, -1, bk, sizeof bk, NULL, NULL); fprintf(f, "backup=%s\r\n", bk); }   /* build 46g */
+    fprintf(f, "glass3=%d,%d,%d,%d,%d,%d,%d\r\n", (int)(g_glo.frost * 1000 + 0.5f), (int)(g_glo.refr * 1000 + 0.5f), (int)(g_glo.rim * 1000 + 0.5f), (int)(g_glo.see * 1000 + 0.5f), (int)(g_glo.tinta * 1000 + 0.5f), g_glo.tint, g_glo.glint); fclose(f);      /* build 46d */      /* build 39: "lookgen=" - see first_look */
 }
 static void load_settings(void);
 /* build 39: the look at the start. The standard look is PSO UE4 (the game's own menus). A look the player chose stays - with one
@@ -3180,6 +3647,7 @@ static void first_look(void) {
     g_theme = T_PSO; g_look_gen = 0; load_settings();
     if (g_look_gen < LOOK_GEN && g_theme == T_FLOOD) g_theme = T_PSO;
     g_look_gen = LOOK_GEN;
+    g_theme = T_LOADER;                                                  /* build 46: the only look */
 }
 static void load_settings(void) {
     wchar_t p[MAX_PATH * 2], old[MAX_PATH] = L"", def_old[MAX_PATH]; char line[MAX_PATH * 4]; int have164 = 0; settings_file(p);
@@ -3190,7 +3658,13 @@ static void load_settings(void) {
         else if (!strncmp(line, "oldasked=", 9)) g_old_asked = line[9] == '1';
         else if (!strncmp(line, "stayopen=", 9)) g_stay_open = line[9] == '1';
         else if (!strncmp(line, "animations=", 11)) g_anim_pref = line[11] != '0';
-        else if (!strncmp(line, "lookgen=", 8)) g_look_gen = atoi(line + 8);      /* build 39 */
+        else if (!strncmp(line, "lookgen=", 8)) g_look_gen = atoi(line + 8);
+        else if (!strncmp(line, "lang=", 5)) g_lang = !strcmp(line + 5, "tr");
+        else if (!strncmp(line, "backup=", 7)) { wchar_t w[128]; MultiByteToWideChar(CP_UTF8, 0, line + 7, -1, w, 128); if (host_ok(w)) wcscpy(g_backup, w); }   /* build 46g */
+        else if (!strncmp(line, "wallpaper=", 10)) { int w = atoi(line + 10); g_wall = w >= 0 && w < 5 ? w : 0; }      /* build 46g */
+        else if (!strncmp(line, "glass3=", 7)) { int a[7]; if (sscanf(line + 7, "%d,%d,%d,%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6]) == 7) {      /* build 46d */
+            float *v[5] = { &g_glo.frost, &g_glo.refr, &g_glo.rim, &g_glo.see, &g_glo.tinta }; for (int i = 0; i < 5; i++) { float x = (float)a[i] / 1000.0f; *v[i] = x < LG_LO[i] ? LG_LO[i] : x > LG_HI[i] ? LG_HI[i] : x; }
+            g_glo.tint = a[5] >= 0 && a[5] < LG_NTINT ? a[5] : 0; g_glo.glint = a[6] != 0; } }      /* build 46c */      /* build 39 */
         else if (!strncmp(line, "theme=", 6)) g_theme = theme_by_id(line + 6); }      /* build 35: a look of build 34 means the one that took its place; a name it doesn't know (or no line) = the standard look */
     /* (lines it doesn't know are skipped: "askupdates=" from builds 27 to 33 is one of them since build 34) */
     fclose(f);
@@ -3235,22 +3709,22 @@ static int path_inside(const wchar_t *outer, const wchar_t *p) {        /* 1 = p
 static int unin_path_ok(const wchar_t *in, wchar_t *dir, wchar_t *why, int cap) {
     wchar_t p[MAX_PATH]; dir[0] = 0;
     if (!in || !in[0] || !((in[0] >= L'A' && in[0] <= L'Z') || (in[0] >= L'a' && in[0] <= L'z')) || in[1] != L':' || in[2] != L'\\' || wcspbrk(in + 2, L":*?\"<>|/")) {
-        swprintf(why, cap, L"it isn't a plain folder on one of this PC's drives"); return 0; }
+        swprintf(why, cap, TR(L"it isn't a plain folder on one of this PC's drives")); return 0; }
     DWORD n = GetFullPathNameW(in, MAX_PATH, dir, NULL);
-    if (!n || n >= MAX_PATH || dir[1] != L':' || dir[2] != L'\\') { dir[0] = 0; swprintf(why, cap, L"its path can't be used"); return 0; }
+    if (!n || n >= MAX_PATH || dir[1] != L':' || dir[2] != L'\\') { dir[0] = 0; swprintf(why, cap, TR(L"its path can't be used")); return 0; }
     while (n > 3 && dir[n - 1] == L'\\') dir[--n] = 0;
-    if (n <= 3) { swprintf(why, cap, L"it is a whole drive"); return 0; }
+    if (n <= 3) { swprintf(why, cap, TR(L"it is a whole drive")); return 0; }
     static const wchar_t *env[] = { L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA", L"PUBLIC", L"ProgramData", L"ProgramFiles", L"ProgramFiles(x86)", L"ProgramW6432", L"SystemRoot", L"OneDrive" };
     for (unsigned i = 0; i < sizeof env / sizeof *env; i++) { DWORD k = GetEnvironmentVariableW(env[i], p, MAX_PATH);
-        if (k && k < MAX_PATH && path_inside(dir, p)) { swprintf(why, cap, L"it is, or holds, a folder of Windows or of your user account (%ls)", p); return 0; } }
+        if (k && k < MAX_PATH && path_inside(dir, p)) { swprintf(why, cap, TR(L"it is, or holds, a folder of Windows or of your user account (%ls)"), p); return 0; } }
     static const int ids[] = { CSIDL_DESKTOPDIRECTORY, CSIDL_PERSONAL, CSIDL_MYPICTURES, CSIDL_MYMUSIC, CSIDL_MYVIDEO, CSIDL_COMMON_DESKTOPDIRECTORY, CSIDL_COMMON_DOCUMENTS, CSIDL_PROFILE, CSIDL_WINDOWS };
     for (unsigned i = 0; i < sizeof ids / sizeof *ids; i++)
-        if (SHGetFolderPathW(NULL, ids[i], NULL, 0, p) == S_OK && p[0] && path_inside(dir, p)) { swprintf(why, cap, L"it is, or holds, one of your own folders (%ls)", p); return 0; }
+        if (SHGetFolderPathW(NULL, ids[i], NULL, 0, p) == S_OK && p[0] && path_inside(dir, p)) { swprintf(why, cap, TR(L"it is, or holds, one of your own folders (%ls)"), p); return 0; }
     { DWORD k = GetEnvironmentVariableW(L"USERPROFILE", p, MAX_PATH - 12);
-      if (k && k < MAX_PATH - 12) { wcscat(p, L"\\Downloads"); if (path_inside(dir, p)) { swprintf(why, cap, L"it is, or holds, one of your own folders (%ls)", p); return 0; } } }
+      if (k && k < MAX_PATH - 12) { wcscat(p, L"\\Downloads"); if (path_inside(dir, p)) { swprintf(why, cap, TR(L"it is, or holds, one of your own folders (%ls)"), p); return 0; } } }
     { DWORD k = GetEnvironmentVariableW(L"SystemRoot", p, MAX_PATH);
-      if (k && k < MAX_PATH && path_inside(p, dir)) { swprintf(why, cap, L"it is inside the Windows folder"); return 0; } }
-    if (g_base[0] && path_inside(dir, g_base)) { swprintf(why, cap, L"the launcher's own settings are kept in it"); return 0; }
+      if (k && k < MAX_PATH && path_inside(p, dir)) { swprintf(why, cap, TR(L"it is inside the Windows folder")); return 0; } }
+    if (g_base[0] && path_inside(dir, g_base)) { swprintf(why, cap, TR(L"the launcher's own settings are kept in it")); return 0; }
     return 1;
 }
 static int unin_marker_ok(const wchar_t *dir) {                          /* the game's program is there (a file, not a folder of that name) */
@@ -3312,9 +3786,9 @@ static void rm_tree(const wchar_t *path, int *left) {
 static int uninstall_dir(const wchar_t *in, wchar_t *why, int cap, int *left, int *gone) {
     wchar_t dir[MAX_PATH], p[MAX_PATH * 2], tops[TOPS_MAX][80]; *left = 0; *gone = 0;
     if (!unin_path_ok(in, dir, why, cap)) return 0;
-    if (!unin_marker_ok(dir)) { swprintf(why, cap, L"there is no " GAME_MARKER L" in it, so it doesn't look like the game this launcher installed"); return 0; }
+    if (!unin_marker_ok(dir)) { swprintf(why, cap, TR(L"there is no " GAME_MARKER L" in it, so it doesn't look like the game this launcher installed")); return 0; }
     int n = game_tops(tops);
-    if (!n) { swprintf(why, cap, L"the launcher has no list of the game's files right now"); return 0; }
+    if (!n) { swprintf(why, cap, TR(L"the launcher has no list of the game's files right now")); return 0; }
     for (int i = 0; i < n; i++) {
         static const wchar_t *tail[3] = { L"", L".part", L".part.prog" };  /* (a download that was under way leaves these) */
         if (!_wcsicmp(tops[i], GAME_MARKER)) continue;
@@ -3333,23 +3807,23 @@ static void uninstall_game(HWND h) {
     wchar_t dir[MAX_PATH], why[500] = L"", msg[1600], tops[TOPS_MAX][80], names[400] = L"";
     if (!g_installed_once && !g_unin_left) return;                       /* nothing installed: the button is off */
     if (!uninstall_possible() || game_running()) {
-        MessageBoxW(h, game_running() || g_monitoring ? L"Pro Soccer Online is running.\n\nClose the game first, then uninstall."
-                                                      : L"The launcher is busy with the game files right now (checking, downloading or updating).\n\nTry again when it has finished.", T, MB_ICONINFORMATION);
+        MessageBoxW(h, TR(game_running() || g_monitoring ? L"Pro Soccer Online is running.\n\nClose the game first, then uninstall."
+                                                      : L"The launcher is busy with the game files right now (checking, downloading or updating).\n\nTry again when it has finished."), T, MB_ICONINFORMATION);
         return; }
-    if (!game_lock_try()) { MessageBoxW(h, L"The launcher is busy with the game files right now.\n\nTry again in a moment.", T, MB_ICONINFORMATION); return; }      /* (the lists are the worker's) */
+    if (!game_lock_try()) { MessageBoxW(h, TR(L"The launcher is busy with the game files right now.\n\nTry again in a moment."), T, MB_ICONINFORMATION); return; }      /* (the lists are the worker's) */
     int ok = unin_path_ok(g_game, dir, why, 500), nt = 0; LONGLONG bytes = 0;
-    if (ok && !unin_marker_ok(dir)) { ok = 0; swprintf(why, 500, L"there is no " GAME_MARKER L" in it, so it doesn't look like the game this launcher installed"); }
+    if (ok && !unin_marker_ok(dir)) { ok = 0; swprintf(why, 500, TR(L"there is no " GAME_MARKER L" in it, so it doesn't look like the game this launcher installed")); }
     if (ok) { nt = game_tops(tops); for (int i = 0; i < g_ncache; i++) bytes += g_cache[i].s;
-        if (!nt) { ok = 0; swprintf(why, 500, L"the launcher has no list of the game's files right now"); } }
+        if (!nt) { ok = 0; swprintf(why, 500, TR(L"the launcher has no list of the game's files right now")); } }
     LeaveCriticalSection(&g_gamecs);
     if (!ok) {
-        swprintf(msg, 1600, L"The launcher won't delete anything in this folder:\n\n%ls\n\nWhy: %ls.\n\nNothing was changed. If you want the game gone, delete its files there yourself.", dir[0] ? dir : g_game, why);
+        swprintf(msg, 1600, TR(L"The launcher won't delete anything in this folder:\n\n%ls\n\nWhy: %ls.\n\nNothing was changed. If you want the game gone, delete its files there yourself."), dir[0] ? dir : g_game, why);
         MessageBoxW(h, msg, T, MB_ICONWARNING); return; }
     for (int i = 0; i < nt && wcslen(names) < 300; i++) { if (i) wcscat(names, L", "); wcscat(names, tops[i]); }
-    swprintf(msg, 1600, L"Uninstall Pro Soccer Online?\n\nThis deletes the game files (%ls%ls) from this folder:\n\n%ls\n\n"
+    swprintf(msg, 1600, TR(L"Uninstall Pro Soccer Online?\n\nThis deletes the game files (%ls%ls) from this folder:\n\n%ls\n\n"
                         L"Anything else in that folder is left alone. The launcher and your settings stay.\n"
-                        L"To play again, the game has to be downloaded again. This can't be undone.",
-             names, bytes > (64LL << 20) ? L", several GB" : L"", dir);
+                        L"To play again, the game has to be downloaded again. This can't be undone."),
+             names, bytes > (64LL << 20) ? TR(L", several GB") : L"", dir);
     g_ui_busy = 1;                                                       /* (a launcher update waits while this is open) */
     if (MessageBoxW(h, msg, T, MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES) { g_ui_busy = 0; return; }
     int got = game_lock_try();
@@ -3357,7 +3831,7 @@ static void uninstall_game(HWND h) {
     if (!got || !uninstall_possible() || game_running() || !unin_path_ok(g_game, now, why2, 500) || _wcsicmp(now, dir)) {      /* something started while the question was open */
         if (got) LeaveCriticalSection(&g_gamecs);
         g_ui_busy = 0;
-        MessageBoxW(h, L"The game or the launcher started working with the game files in the meantime, so nothing was deleted.\n\nTry again when it has finished.", T, MB_ICONINFORMATION);
+        MessageBoxW(h, TR(L"The game or the launcher started working with the game files in the meantime, so nothing was deleted.\n\nTry again when it has finished."), T, MB_ICONINFORMATION);
         return; }
     HCURSOR oldc = SetCursor(LoadCursor(NULL, IDC_WAIT));
     int left = 0, gone = 0, r = uninstall_dir(dir, why, 500, &left, &gone);
@@ -3367,7 +3841,7 @@ static void uninstall_game(HWND h) {
         swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base); DeleteFileW(p);
         swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p); rec_delete(); ck_delete();
         free(g_cache); g_cache = NULL; g_ncache = 0;
-        g_total = 0; g_done = 0; g_speed = 0; InterlockedExchange(&g_play_pending, 0);
+        g_total = 0; g_done = 0; g_speed = 0; InterlockedExchange(&g_play_pending, 0); InterlockedExchange(&g_play_after, 0);
         InterlockedExchange(&g_rescan, 1);
         if (g_state == ST_READY || g_state == ST_NEED) set_status(ST_CHECKING, L"The game was uninstalled. Looking at the server...");
         else set_status(-1, L"The game was uninstalled. Press Retry to look at the server again.");
@@ -3377,11 +3851,11 @@ static void uninstall_game(HWND h) {
     SetCursor(oldc); g_ui_busy = 0;
     if (r) llog("uninstall: game files deleted from the game folder (result %d, %d left, folder %s)", r, left, gone ? "removed" : "kept");
     touch(h);
-    if (!r) swprintf(msg, 1600, L"Nothing was deleted in\n\n%ls\n\nWhy: %ls.", dir, why);
-    else if (r == 2) swprintf(msg, 1600, L"Most of the game was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\n"
-                                         L"Close what uses them and press Uninstall again (or delete them yourself).", left, dir);
-    else swprintf(msg, 1600, gone ? L"The game was uninstalled. This folder is gone:\n\n%ls\n\nYour launcher settings are kept. Press Install whenever you want the game back."
-                                  : L"The game was uninstalled.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.\n\nYour launcher settings are kept. Press Install whenever you want the game back.", dir);
+    if (!r) swprintf(msg, 1600, TR(L"Nothing was deleted in\n\n%ls\n\nWhy: %ls."), dir, why);
+    else if (r == 2) swprintf(msg, 1600, TR(L"Most of the game was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\n"
+                                         L"Close what uses them and press Uninstall again (or delete them yourself)."), left, dir);
+    else swprintf(msg, 1600, TR(gone ? L"The game was uninstalled. This folder is gone:\n\n%ls\n\nYour launcher settings are kept. Press Install whenever you want the game back."
+                                  : L"The game was uninstalled.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.\n\nYour launcher settings are kept. Press Install whenever you want the game back."), dir);
     MessageBoxW(h, msg, T, r == 1 ? MB_ICONINFORMATION : MB_ICONWARNING);
 }
 /* build 36: "delete the old 2023 version?" - once 1.6.4 is installed (disk = 0), or when there is no room for 1.6.4 (disk = 1).
@@ -3391,18 +3865,18 @@ static void ask_old_game(HWND h, int disk) {
     static const wchar_t *T = L"PSO UE4 Launcher \x2022 old version";
     wchar_t dir[MAX_PATH], why[500] = L"", msg[1600];
     if (g_ui_busy || (!disk && g_old_asked) || !old_game_there() || !unin_path_ok(g_old_game, dir, why, 500)) return;
-    swprintf(msg, 1600, disk
+    swprintf(msg, 1600, TR(disk
         ? L"There isn't enough free space for Pro Soccer Online 1.6.4.\n\nThe old PSO UE4 version (2023) is still installed in\n\n%ls\n\n"
           L"and takes several GB. The launcher doesn't use it any more. Delete it now to make room?\n\n"
           L"Only the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone."
         : L"Pro Soccer Online 1.6.4 is installed.\n\nThe old PSO UE4 version (2023) is still in\n\n%ls\n\n"
           L"The launcher doesn't use it any more. Delete it to free several GB?\n\n"
-          L"Only the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone.", dir);
+          L"Only the old game's files go (ProSoccerOnline.exe, ProSoccerOnline, Engine). Anything else in that folder is left alone. This can't be undone."), dir);
     g_ui_busy = 1;
     int yes = MessageBoxW(h, msg, T, MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES;
     g_old_asked = 1; save_settings();
     if (!yes) { g_ui_busy = 0; return; }
-    if (game_running()) { g_ui_busy = 0; MessageBoxW(h, L"Pro Soccer Online is running, so nothing was deleted.\n\nClose the game; the launcher will ask again next time it starts.", T, MB_ICONINFORMATION); g_old_asked = 0; save_settings(); return; }
+    if (game_running()) { g_ui_busy = 0; MessageBoxW(h, TR(L"Pro Soccer Online is running, so nothing was deleted.\n\nClose the game; the launcher will ask again next time it starts."), T, MB_ICONINFORMATION); g_old_asked = 0; save_settings(); return; }
     wchar_t now[MAX_PATH], why2[300];
     if (!old_game_there() || !unin_path_ok(g_old_game, now, why2, 300) || _wcsicmp(now, dir)) { g_ui_busy = 0; return; }   /* (gone or changed meanwhile) */
     HCURSOR oldc = SetCursor(LoadCursor(NULL, IDC_WAIT));
@@ -3412,11 +3886,11 @@ static void ask_old_game(HWND h, int disk) {
         swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_CACHE_NAME, g_base); DeleteFileW(p); }
     SetCursor(oldc); g_ui_busy = 0;
     llog("old 2023 game: delete result %d, %d left, folder %s", r, left, gone ? "removed" : "kept");
-    if (!r) swprintf(msg, 1600, L"Nothing was deleted in\n\n%ls\n\nWhy: %ls.", dir, why);
-    else if (r == 2) swprintf(msg, 1600, L"Most of the old version was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\nYou can delete them yourself.", left, dir);
-    else swprintf(msg, 1600, gone ? L"The old version was deleted. This folder is gone:\n\n%ls%ls"
-                                  : L"The old version was deleted.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.%ls",
-                  dir, disk ? L"\n\nThe launcher tries the 1.6.4 install again now." : L"");
+    if (!r) swprintf(msg, 1600, TR(L"Nothing was deleted in\n\n%ls\n\nWhy: %ls."), dir, why);
+    else if (r == 2) swprintf(msg, 1600, TR(L"Most of the old version was deleted, but %d file(s) or folder(s) are in use by another program and are still in\n\n%ls\n\nYou can delete them yourself."), left, dir);
+    else swprintf(msg, 1600, TR(gone ? L"The old version was deleted. This folder is gone:\n\n%ls%ls"
+                                  : L"The old version was deleted.\n\nThe folder\n\n%ls\n\nstill holds other things that aren't the game's: they were left alone.%ls"),
+                  dir, disk ? TR(L"\n\nThe launcher tries the 1.6.4 install again now.") : L"");
     MessageBoxW(h, msg, T, r == 1 ? MB_ICONINFORMATION : MB_ICONWARNING);
     if (disk && r) g_go = 1;                                              /* (the "Retry" the disk-full message asked for) */
     touch(h);
@@ -3589,7 +4063,7 @@ static void choose_install_dir(HWND h) {
     g_ui_busy = 1; int picked = pick_folder(h, dir); g_ui_busy = 0;
     if (!picked || g_updating) return;
     size_t n = wcslen(dir); while (n > 3 && dir[n - 1] == L'\\') dir[--n] = 0;
-    if (n < 3 || dir[1] != L':') { MessageBoxW(h, L"Please pick a folder on one of this PC's drives (C:, D: ...), not a network place.", L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
+    if (n < 3 || dir[1] != L':') { MessageBoxW(h, TR(L"Please pick a folder on one of this PC's drives (C:, D: ...), not a network place."), L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
     /* an empty folder, or one that already is a PSO 1.6.4 folder, is used as it is; anything else gets a "PSO 1.6.4" folder
        inside it, so the game's files never end up mixed with other things (build 36: "PSO 1.6.4", was "PSO UE4" - the 2023 game's) */
     const wchar_t *leaf = wcsrchr(dir, L'\\'); leaf = leaf ? leaf + 1 : dir;
@@ -3599,15 +4073,15 @@ static void choose_install_dir(HWND h) {
     {   /* build 36: never into the old 2023 game (its add-on files would be loaded by 1.6.4), nor into a folder around it */
         wchar_t a[MAX_PATH], b[MAX_PATH] = L"", why[300]; int bad = holds_old_game(fin);
         if (!bad && GetFullPathNameW(fin, MAX_PATH, b, NULL) && old_game_there() && unin_path_ok(g_old_game, a, why, 300) && (path_inside(a, b) || path_inside(b, a))) bad = 1;
-        if (bad) { MessageBoxW(h, L"That folder holds the old PSO UE4 version (2023), or lies inside it.\n\nPro Soccer Online 1.6.4 needs a folder of its own: please pick another place.", L"PSO UE4 Launcher", MB_ICONINFORMATION); return; } }
-    if (wcslen(fin) > 150) { MessageBoxW(h, L"That folder's path is too long for the game. Please pick a place with a shorter path.", L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
+        if (bad) { MessageBoxW(h, TR(L"That folder holds the old PSO UE4 version (2023), or lies inside it.\n\nPro Soccer Online 1.6.4 needs a folder of its own: please pick another place."), L"PSO UE4 Launcher", MB_ICONINFORMATION); return; } }
+    if (wcslen(fin) > 150) { MessageBoxW(h, TR(L"That folder's path is too long for the game. Please pick a place with a shorter path."), L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
     swprintf(test, MAX_PATH * 2, L"%ls\\write-test.tmp", fin); make_dirs(test);
     HANDLE f = CreateFileW(test, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
-    if (f == INVALID_HANDLE_VALUE) { swprintf(msg, 900, L"Windows doesn't let the launcher save files in\n%ls\n\nPick another folder (for example one inside Documents, or on another drive).", fin); MessageBoxW(h, msg, L"PSO UE4 Launcher", MB_ICONWARNING); return; }
+    if (f == INVALID_HANDLE_VALUE) { swprintf(msg, 900, TR(L"Windows doesn't let the launcher save files in\n%ls\n\nPick another folder (for example one inside Documents, or on another drive)."), fin); MessageBoxW(h, msg, L"PSO UE4 Launcher", MB_ICONWARNING); return; }
     CloseHandle(f);
     wchar_t root[4] = { fin[0], L':', L'\\', 0 }; ULARGE_INTEGER fr; LONGLONG need = g_total > g_done ? g_total - g_done : 0; if (need < (5LL << 30)) need = 5LL << 30;
     if (GetDiskFreeSpaceExW(root, &fr, NULL, NULL) && (LONGLONG)fr.QuadPart < need + (512LL << 20)) {
-        swprintf(msg, 900, L"Drive %lc: has %.1f GB free and the game needs about %.1f GB.\n\nUse this folder anyway?", fin[0], fr.QuadPart / 1073741824.0, need / 1073741824.0);
+        swprintf(msg, 900, TR(L"Drive %lc: has %.1f GB free and the game needs about %.1f GB.\n\nUse this folder anyway?"), fin[0], fr.QuadPart / 1073741824.0, need / 1073741824.0);
         if (MessageBoxW(h, msg, L"PSO UE4 Launcher", MB_YESNO | MB_ICONWARNING) != IDYES) return; }
     if (g_state != ST_NEED) return;                                      /* (something changed while the question was open) */
     wcsncpy(g_game, fin, MAX_PATH - 1); g_game[MAX_PATH - 1] = 0; save_settings();
@@ -3698,7 +4172,7 @@ static void set_hot(HWND h, int hot) {
 static void apply_chrome(HWND h) {                                       /* the thin line Windows 11 draws round the window: in the look's own colour */
     DWORD bg = TH->bg; int r = (int)((bg >> 16) & 255), g = (int)((bg >> 8) & 255), b = (int)(bg & 255), dark = (r * 77 + g * 150 + b * 29) >> 8 < 128;
     COLORREF c = dark ? RGB(imin(255, r + 26), imin(255, g + 26), imin(255, b + 28)) : RGB(r * 4 / 5, g * 4 / 5, b * 4 / 5); BOOL dk = dark;
-    if (!h) return;
+    if (!h || g_gpu) return;
     DwmSetWindowAttribute(h, 34 /*DWMWA_BORDER_COLOR*/, &c, sizeof c); DwmSetWindowAttribute(h, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dk, sizeof dk);
 }
 static void open_settings(HWND h, int on) {
@@ -3720,6 +4194,52 @@ static void set_theme(HWND h, int i) {
     g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE;      /* the boxes have moved: what is under the mouse now */
     kick(); touch(h);
 }
+static void dmenu_set(HWND h, int on) { if (g_dmenu == !!on) return; g_dmenu = !!on; if (!on && (g_focus == HOT_DUE4 || g_focus == HOT_LEAG)) g_focus = HOT_DISC;
+    g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE; kick(); touch_item(h, HOT_DISC); }      /* build 46b: the Discord choice */
+/* build 46: another tab. The window as it was fades over the new page (like another look); Settings is the page with the card */
+static void set_page(HWND h, int p) {
+    if (p == g_page && (p == 3) == (g_settings != 0)) return;
+    if (g_motion && h && g_lbb.px && g_lbb.w == L.W && g_lbb.h == L.H && !g_intro_on && !g_outro_on) {
+        HDC dc = GetDC(h); layer_fit(&g_ltr, dc, L.W, L.H); ReleaseDC(h, dc);
+        if (g_ltr.px) { memcpy(g_ltr.px, g_lbb.px, (size_t)L.W * L.H * 4); g_theme_t0 = now_s(); g_tr_page_t0 = g_theme_t0; } }
+    g_page = p; g_scroll = 0; av_scroll = 0; g_dmenu = 0; av_dm = 0; g_drag = 0; lg_on = 0; av_glint = 0;
+    if (h) calc_layout(h);
+    g_bg_theme = -1;                                                     /* (each page has its own panels) */
+    open_settings(h, p == 3);
+    if (p == 3 && g_motion) av_set = 1.0f;                               /* (the fade above already brings it) */
+    if (p != 3 && g_motion) av_set = 0.0f;
+    for (int k = 0; k < NPARTS; k++) g_pf[k] = 0;
+    g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE;
+    kick(); touch(h);
+}
+/* build 46d: a Glass setting changed - the glass is made again (the window as it was fading over it when asked) */
+static void glass_snap(HWND h) {
+    if (g_motion && h && g_lbb.px && g_lbb.w == L.W && g_lbb.h == L.H && !g_intro_on && !g_outro_on) {
+        HDC dc = GetDC(h); layer_fit(&g_ltr, dc, L.W, L.H); ReleaseDC(h, dc);
+        if (g_ltr.px) { memcpy(g_ltr.px, g_lbb.px, (size_t)L.W * L.H * 4); g_theme_t0 = now_s(); } }
+}
+static void glass_changed(HWND h, int fade) { save_settings(); if (fade) glass_snap(h); g_bg_theme = -1; kick(); touch(h); }
+static void glass_slide(HWND h, int x) {                                 /* a Glass slider held: its value follows the pointer */
+    int i = g_drag - HOT_GSL0; if (i < 0 || i > 4) return;
+    RECT r = L.gsl[i]; float x0 = (float)r.left + SF(12), x1 = (float)r.right - SF(12), before = *lg_val(i);
+    lg_set_norm(i, ((float)x - x0) / (x1 - x0)); av_gsl[i] = lg_norm(i);
+    if (*lg_val(i) != before) { g_bg_theme = -1; touch(h); kick(); }
+}
+static void glass_drop(HWND h) { if (!g_drag) return; g_drag = 0; save_settings(); g_bg_theme = -1; touch(h); kick(); }      /* ... let go */
+static void set_setsec(HWND h, int sec) {                               /* Settings: General or Glass */
+    if (g_setsec == sec) return;
+    glass_snap(h); g_setsec = sec; g_drag = 0;
+    if (g_kbd) g_focus = sec == 2 ? HOT_SEC2 : HOT_SEC0 + sec;
+    g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE; kick(); touch(h);
+}
+/* build 46c: the launcher's language. The status line is written again in the new language when it is one of the calm ones */
+static void set_lang(HWND h, int l) {
+    if (g_lang == l) return;
+    g_lang = l; save_settings();
+    if (g_state == ST_READY && !g_updating && !g_play_pending && g_version) set_status(-1, L"Up to date \x2022 version %d", g_version);
+    else if (g_state == ST_RUNNING) set_status(-1, L"Pro Soccer Online is running. Have fun!");
+    content_changed(h); touch_set(h); kick();
+}
 static void activate(HWND h, int it) {
     if (it == HOT_SOUT) { open_settings(h, 0); return; }
     if (!item_live(it)) return;
@@ -3727,23 +4247,42 @@ static void activate(HWND h, int it) {
     if (g_demo && (it == HOT_PLAY || it == HOT_SUNIN || it == HOT_SFOLDER || it == HOT_CHANGE)) { demo_activate(h, it); return; }      /* the test build never touches the game */
 #endif
     if (it == HOT_CLOSE) PostMessage(h, WM_CLOSE, 0, 0);
-    else if (it == HOT_MIN) ShowWindow(h, SW_MINIMIZE);
+    else if (it == HOT_MIN) { if (g_gpu) gg_minimize(h); else ShowWindow(h, SW_MINIMIZE); }
     else if (it == HOT_GEAR) open_settings(h, 1);
     else if (it == HOT_SCLOSE) open_settings(h, 0);
+    else if (it == HOT_LANG0 || it == HOT_LANG1) set_lang(h, it - HOT_LANG0);
+    else if (it == HOT_SEC0 || it == HOT_SEC1) set_setsec(h, it - HOT_SEC0);
+    else if (it == HOT_SEC2) set_setsec(h, 2);
+    else if (it >= HOT_WAL0 && it <= HOT_WAL_LAST) { if (g_wall != it - HOT_WAL0) { g_wall = it - HOT_WAL0; save_settings(); kick(); touch(h); } }      /* build 46g */
+    else if (it >= HOT_GSTY0 && it <= HOT_GSTY_LAST) { const LgStyle *t = &LG_STY[it - HOT_GSTY0]; g_glo.frost = t->frost; g_glo.refr = t->refr; g_glo.rim = t->rim; g_glo.tint = t->tint; glass_changed(h, 1); }
+    else if (it >= HOT_GTN0 && it <= HOT_GTN_LAST) { if (g_glo.tint != it - HOT_GTN0) { g_glo.tint = it - HOT_GTN0; glass_changed(h, 1); } }
+    else if (it == HOT_GGLINT) { g_glo.glint = !g_glo.glint; if (!g_glo.glint) lg_on = 0; save_settings(); touch_set(h); kick(); }
+    else if (it == HOT_GRESET) { g_glo = LG_DEF; glass_changed(h, 1); }
     else if (it == HOT_TOG1) { g_stay_open = !g_stay_open; save_settings(); touch_set(h); kick(); }
     else if (it == HOT_TOG2) { g_anim_pref = !g_anim_pref; g_motion = g_sys_motion && g_anim_pref; save_settings(); touch(h); kick(); }
     else if (it >= HOT_THEME && it <= HOT_THEME_LAST) set_theme(h, it - HOT_THEME);
     else if (it == HOT_SUNIN) uninstall_game(h);
     else if (it == HOT_SFOLDER) { if (GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES) ShellExecuteW(h, L"open", g_game, NULL, NULL, SW_SHOWNORMAL); }
     else if (it == HOT_CHANGE) { if (!g_updating) choose_install_dir(h); slow_facts(); }
+    else if (it >= HOT_TAB0 && it <= HOT_TAB3) set_page(h, it - HOT_TAB0);
+    else if (it == HOT_NLINK) set_page(h, 1);
+    else if (it == HOT_DISC) { dmenu_set(h, !g_dmenu); if (g_kbd && g_dmenu) g_focus = HOT_DUE4; }
+    else if (it == HOT_DUE4) { dmenu_set(h, 0); ShellExecuteW(h, L"open", L"https://discord.gg/ue4", NULL, NULL, SW_SHOWNORMAL); }
+    else if (it == HOT_LEAG) { dmenu_set(h, 0); ShellExecuteW(h, L"open", L"https://discord.com/invite/DbbCaFVJs", NULL, NULL, SW_SHOWNORMAL); }
+    else if (it == HOT_REPAIR) { InterlockedExchange(&g_repair, 1); InterlockedExchange(&g_rescan, 1); InterlockedExchange(&g_recheck, 1);
+        set_status(ST_CHECKING, L"Repair: checking every game file..."); set_page(h, 0); }
+    else if (it == HOT_PLAY && g_state == ST_DOWNLOADING) { InterlockedExchange(&g_play_after, !g_play_after); g_pulse_t0 = now_s(); touch_item(h, HOT_PLAY); kick(); }
     else if (it == HOT_PLAY) { g_pulse_t0 = now_s(); kick(); if (g_state == ST_READY) play(); else g_go = 1; }
 }
 static void on_mouse_move(HWND h, int x, int y) {
     g_mouse.x = x; g_mouse.y = y; g_mouse_in = 1;
     if (!g_tracking && !g_robot) { TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); g_tracking = 1; }
+    if (g_drag) { glass_slide(h, x); return; }                           /* build 46d: a Glass slider is held */
     set_hot(h, hit_item(x, y));
+    if (IS_LOADER) { lg_on = g_glo.glint && g_motion && !g_intro_on && !g_outro_on && lg_pick(x, y);      /* build 46d: the light that follows the pointer */
+        if (lg_on || av_glint > 0.004f) { kick(); InvalidateRect(h, NULL, FALSE); } }
 }
-static void on_mouse_leave(HWND h) { g_mouse_in = 0; g_tracking = 0; set_hot(h, HOT_NONE); }
+static void on_mouse_leave(HWND h) { g_mouse_in = 0; g_tracking = 0; lg_on = 0; if (!g_drag) set_hot(h, HOT_NONE); kick(); }
 static void skip_intro(HWND h) { g_intro_on = 0; g_fx_since = now_s(); kick(); InvalidateRect(h, NULL, FALSE); }
 static void on_down(HWND h, int x, int y) {
     if (g_intro_on) { skip_intro(h); return; }                           /* a click skips the opening */
@@ -3751,10 +4290,13 @@ static void on_down(HWND h, int x, int y) {
     g_click_t0 = now_s(); g_click.x = x; g_click.y = y;
     if (g_kbd) { g_kbd = 0; if (g_settings) touch_set(h); }
     g_pressed = hit_item(x, y); if (g_pressed && !g_robot) SetCapture(h); kick();
+    if (IS_LOADER && g_pressed >= HOT_GSL0 && g_pressed <= HOT_GSL_LAST) { g_drag = g_pressed; lg_on = 0; glass_slide(h, x); }      /* build 46d */
+    if (g_dmenu && g_pressed != HOT_DISC && g_pressed != HOT_DUE4 && g_pressed != HOT_LEAG && !in_rect(&L.dmenu, x, y)) dmenu_set(h, 0);      /* build 46b: a click elsewhere closes the Discord choice */
 }
 static void on_up(HWND h, int x, int y) {
     int it = hit_item(x, y), pr = g_pressed;
     g_pressed = HOT_NONE; if (!g_robot) ReleaseCapture(); kick();
+    if (g_drag) { glass_drop(h); set_hot(h, it); return; }
     if (it == pr && it != HOT_NONE) activate(h, it);
 }
 static void scroll_by(HWND h, int d) {
@@ -3766,12 +4308,18 @@ static void on_wheel(HWND h, int x, int y, int delta) { if (!g_settings && in_re
    walk through the looks in the picker, Esc closes Settings. Without Tab, Enter and Space mean the main button as before. */
 static void focus_move(HWND h, int dir) {
     static const int main_list[] = { HOT_PLAY, HOT_CHANGE, HOT_GEAR, HOT_MIN, HOT_CLOSE }, set_list[] = { HOT_TOG1, HOT_TOG2, HOT_THEME, HOT_SFOLDER, HOT_SUNIN, HOT_SCLOSE };
+    static const int lo_main[] = { HOT_PLAY, HOT_CHANGE, HOT_NLINK, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE },
+                     lo_set[] = { HOT_SEC0, HOT_SEC1, HOT_LANG0, HOT_LANG1, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_REPAIR, HOT_SUNIN,
+                                  HOT_GRESET, HOT_GSTY0, HOT_GSTY0 + 1, HOT_GSTY0 + 2, HOT_GSTY0 + 3, HOT_GSTY0 + 4, HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL0 + 1, HOT_GSL0 + 2, HOT_GSL0 + 3, HOT_GTN0, HOT_GSL0 + 4, HOT_GGLINT,
+                                  HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE };
     const int *list = g_settings ? set_list : main_list; int n = g_settings ? 6 : 5, at = -1, cur = g_focus;
+    if (IS_LOADER) { list = g_settings ? lo_set : lo_main; n = g_settings ? (int)(sizeof lo_set / sizeof lo_set[0]) : 12; }
     if (cur >= HOT_THEME && cur <= HOT_THEME_LAST) cur = HOT_THEME;
+    if (cur >= HOT_GTN0 && cur <= HOT_GTN_LAST) cur = HOT_GTN0;
     if (g_kbd) for (int i = 0; i < n; i++) if (list[i] == cur) at = i;
     for (int tries = 0; tries < n; tries++) {
         at = at < 0 ? (dir > 0 ? 0 : n - 1) : (at + dir + n) % n;
-        int it = list[at] == HOT_THEME ? HOT_THEME + g_theme : list[at];
+        int it = list[at] == HOT_THEME ? HOT_THEME + g_theme : list[at] == HOT_GTN0 ? HOT_GTN0 + g_glo.tint : list[at];
         if (item_live(it)) { g_focus = it; break; } }
     g_kbd = 1; kick(); if (g_settings) touch_set(h);
 }
@@ -3779,8 +4327,13 @@ static void on_key(HWND h, int key, int shift) {
     if (g_intro_on) { skip_intro(h); return; }                           /* a key skips the opening too */
     if (g_outro_on) return;
     if (key == VK_TAB) { focus_move(h, shift ? -1 : 1); return; }
+    if (key == VK_ESCAPE && g_dmenu) { dmenu_set(h, 0); return; }
     if (g_settings) {
-        if (key == VK_ESCAPE) { open_settings(h, 0); return; }
+        if (key == VK_ESCAPE) { if (IS_LOADER) set_page(h, 0); else open_settings(h, 0); return; }
+        if (IS_LOADER && g_kbd && g_focus >= HOT_GSL0 && g_focus <= HOT_GSL_LAST && (key == VK_LEFT || key == VK_RIGHT)) {      /* build 46d: a Glass slider, 5% a step */
+            int i = g_focus - HOT_GSL0; if (item_live(g_focus)) { lg_set_norm(i, lg_norm(i) + (key == VK_RIGHT ? 0.05f : -0.05f)); glass_changed(h, 0); } return; }
+        if (IS_LOADER && g_kbd && g_focus >= HOT_GTN0 && g_focus <= HOT_GTN_LAST && (key == VK_LEFT || key == VK_RIGHT)) {      /* ... the tints */
+            int j = (g_focus - HOT_GTN0 + (key == VK_RIGHT ? 1 : LG_NTINT - 1)) % LG_NTINT; g_focus = HOT_GTN0 + j; g_glo.tint = j; glass_changed(h, 1); return; }
         if (g_kbd && g_focus >= HOT_THEME && g_focus <= HOT_THEME_LAST && (key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN)) {
             int i = (g_focus - HOT_THEME + ((key == VK_RIGHT || key == VK_DOWN) ? 1 : NTHEMES - 1)) % NTHEMES;
             g_focus = HOT_THEME + i; set_theme(h, i); touch_set(h); kick(); return; }
@@ -3798,6 +4351,165 @@ static void motion_reread(HWND h) {                                      /* Wind
     int m = g_sys_motion && g_anim_pref; if (m != g_motion) { g_motion = m; kick(); touch(h); }
 }
 
+/* ------------------------------------------------------------ build 46: the glass and the friends playing PSO */
+#define WM_FRIENDS   (WM_APP + 0x7B)
+#define WM_GLASS     (WM_APP + 0x7C)
+#define WM_GLASS_AFF (WM_APP + 0x7D)
+typedef BOOL (WINAPI *aff_fn)(HWND, DWORD);
+static aff_fn pSetAffinity;
+static HANDLE g_gl_evt;
+/* the screen behind the window, a quarter of its size, blurred. hide: the window keeps itself out of the picture (Windows 10
+   2004 and newer; where that doesn't work there is no new picture). Returns 1 when it is new (not almost the same as before) */
+static void gl_blur(uint32_t *p, int w, int h, int r) {
+    uint32_t *t = (uint32_t *)malloc((size_t)(w > h ? w : h) * 4); if (!t) return;
+    for (int pass = 0; pass < 3; pass++) {
+        for (int y = 0; y < h; y++) { uint32_t *row = p + (size_t)y * w; int sr = 0, sg = 0, sb = 0, n = 0;
+            for (int x = -r; x < w + r; x++) { int a = x + r, b = x - r - 1;
+                if (a >= 0 && a < w) { uint32_t c = row[a]; sr += c >> 16 & 255; sg += c >> 8 & 255; sb += c & 255; n++; }
+                if (b >= 0 && b < w) { uint32_t c = row[b]; sr -= c >> 16 & 255; sg -= c >> 8 & 255; sb -= c & 255; n--; }
+                if (x >= 0 && x < w && n) t[x] = 0xFF000000u | (uint32_t)(sr / n) << 16 | (uint32_t)(sg / n) << 8 | (uint32_t)(sb / n); }
+            memcpy(row, t, (size_t)w * 4); }
+        for (int x = 0; x < w; x++) { int sr = 0, sg = 0, sb = 0, n = 0;
+            for (int y = -r; y < h + r; y++) { int a = y + r, b = y - r - 1;
+                if (a >= 0 && a < h) { uint32_t c = p[(size_t)a * w + x]; sr += c >> 16 & 255; sg += c >> 8 & 255; sb += c & 255; n++; }
+                if (b >= 0 && b < h) { uint32_t c = p[(size_t)b * w + x]; sr -= c >> 16 & 255; sg -= c >> 8 & 255; sb -= c & 255; n--; }
+                if (y >= 0 && y < h && n) t[y] = 0xFF000000u | (uint32_t)(sr / n) << 16 | (uint32_t)(sg / n) << 8 | (uint32_t)(sb / n); }
+            for (int y = 0; y < h; y++) p[(size_t)y * w + x] = t[y]; } }
+    free(t);
+}
+static int glass_grab(HWND h, int hide) {
+    RECT wr; MONITORINFO mi = { sizeof mi }; int changed = 0;
+    if (!pSetAffinity) pSetAffinity = (aff_fn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowDisplayAffinity");
+    if (!h || !GetWindowRect(h, &wr) || !GetMonitorInfoW(MonitorFromRect(&wr, MONITOR_DEFAULTTONEAREST), &mi)) return 0;
+    RECT m = mi.rcMonitor; int mw = m.right - m.left, mh = m.bottom - m.top, w = (mw + 1) / 2, hh = (mh + 1) / 2;      /* build 46d: half its size, sharp (the glass blurs it as it needs) */
+    if (w < 8 || hh < 8) return 0;
+    if (hide) { if (!SendMessageW(h, WM_GLASS_AFF, 0x11 /* WDA_EXCLUDEFROMCAPTURE */, 0)) return 0; DwmFlush(); DwmFlush(); }
+    HDC sdc = GetDC(NULL), mdc = CreateCompatibleDC(sdc); BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), w, -hh, 1, 32, BI_RGB, 0, 0, 0, 0, 0 } }; void *px = NULL;
+    HBITMAP bm = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &px, NULL, 0); HGDIOBJ old = bm ? SelectObject(mdc, bm) : NULL; int ok = 0;
+    if (bm && px) { SetStretchBltMode(mdc, HALFTONE); SetBrushOrgEx(mdc, 0, 0, NULL); ok = StretchBlt(mdc, 0, 0, w, hh, sdc, m.left, m.top, mw, mh, SRCCOPY | CAPTUREBLT); GdiFlush(); }
+    if (hide) SendMessageW(h, WM_GLASS_AFF, 0, 0);
+    uint32_t *img = ok ? (uint32_t *)malloc((size_t)w * hh * 4) : NULL;
+    if (img) { memcpy(img, px, (size_t)w * hh * 4);
+        EnterCriticalSection(&g_glcs);
+        if (g_gl && g_glw == w && g_glh == hh && EqualRect(&g_glmon, &m)) {      /* almost the same as before: keep that one */
+            LONGLONG d = 0; size_t n = (size_t)w * hh, k = 0;
+            for (size_t i = 0; i < n; i += 7, k++) { uint32_t a = g_gl[i], b = img[i]; d += abs((int)(a >> 16 & 255) - (int)(b >> 16 & 255)) + abs((int)(a >> 8 & 255) - (int)(b >> 8 & 255)) + abs((int)(a & 255) - (int)(b & 255)); }
+            if (k && d / (LONGLONG)k < 9) { free(img); img = NULL; } }
+        if (img) { free(g_gl); g_gl = img; g_glw = w; g_glh = hh; g_glmon = m; g_gl_seq++; changed = 1; }
+        LeaveCriticalSection(&g_glcs); }
+    if (old) SelectObject(mdc, old); if (bm) DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc);
+    return changed;
+}
+static void glass_take_pos(HWND h) { RECT wr; if (GetWindowRect(h, &wr)) { EnterCriticalSection(&g_glcs); g_wpos.x = wr.left; g_wpos.y = wr.top; LeaveCriticalSection(&g_glcs); } }
+static void glass_kick(void) { if (g_gl_evt) SetEvent(g_gl_evt); }
+static void glass_apply(HWND h) {                                        /* a new picture behind, or the window was moved: the wall again, fading over */
+    if (!IS_LOADER || g_modal) return;
+    glass_take_pos(h);
+    if (g_motion && g_lbb.px && g_lbb.w == L.W && g_lbb.h == L.H && !g_intro_on && !g_outro_on && win_shown(h)) {
+        HDC dc = GetDC(h); layer_fit(&g_ltr, dc, L.W, L.H); ReleaseDC(h, dc);
+        if (g_ltr.px) { memcpy(g_ltr.px, g_lbb.px, (size_t)L.W * L.H * 4); g_theme_t0 = now_s(); } }
+    g_bg_theme = -1; kick(); touch(h);
+}
+static DWORD WINAPI glass_thread(void *arg) {
+    (void)arg; g_gl_evt = CreateEventW(NULL, FALSE, FALSE, NULL); if (!g_gl_evt) return 0;
+    for (;;) {
+        WaitForSingleObject(g_gl_evt, INFINITE);
+        Sleep(120);                                                      /* (a window that was behind may still be going away) */
+        HWND h = g_wnd; RECT wr;
+        if (!h || !IsWindowVisible(h) || IsIconic(h) || g_modal || g_intro_on || g_outro_on || g_state == ST_RUNNING) continue;
+        int moved = 0; if (GetWindowRect(h, &wr)) { EnterCriticalSection(&g_glcs); moved = wr.left != g_wpos.x || wr.top != g_wpos.y; LeaveCriticalSection(&g_glcs); }
+        if (glass_grab(h, 1) || moved) PostMessage(h, WM_GLASS, 0, 0);
+    }
+}
+
+/* Friends playing PSO now. Read from the Steam app on this PC, like the game does: the launcher talks to Steam as PSO
+   (app 1583320) while its window is open - so Steam shows the player in PSO and counts the time, as the owner chose. It lets
+   go while the game runs (the game talks to Steam itself), while the launcher is hidden or minimised, and before Play. */
+static HANDLE g_fr_th, g_fr_evt, g_fr_free; static volatile LONG g_fr_quit, g_fr_conn; static volatile ULONGLONG g_fr_hold;
+#pragma pack(push, 8)
+typedef struct { uint64_t game; uint32_t ip; uint16_t port, qport; uint64_t lobby; } FrGame;
+#pragma pack(pop)
+static void fr_let_go(void) {                                            /* Play: Steam is let go of first (at most a second and a half) */
+    g_fr_hold = GetTickCount64() + 60000;
+    if (g_fr_conn && g_fr_evt && g_fr_free) { ResetEvent(g_fr_free); SetEvent(g_fr_evt); if (g_fr_conn) WaitForSingleObject(g_fr_free, 1500); }
+}
+static void fr_quit(void) { InterlockedExchange(&g_fr_quit, 1); if (g_fr_evt) SetEvent(g_fr_evt); if (g_fr_th) { WaitForSingleObject(g_fr_th, 1500); CloseHandle(g_fr_th); g_fr_th = NULL; } }
+static void fr_set(int state, wchar_t names[8][48], int n, int more) {
+    int same; EnterCriticalSection(&g_frcs);
+    same = g_fr_state == state && g_fr_n == n && g_fr_more == more; for (int i = 0; same && i < n; i++) same = !wcscmp(g_fr_names[i], names[i]);
+    g_fr_state = state; g_fr_n = n; g_fr_more = more; for (int i = 0; i < n; i++) wcscpy(g_fr_names[i], names[i]);
+    LeaveCriticalSection(&g_frcs);
+    if (!same && g_wnd) PostMessage(g_wnd, WM_FRIENDS, 0, 0);
+}
+static DWORD WINAPI fr_thread(void *arg) {
+    typedef void *(*ci_fn)(const char *, int *); typedef int (*pipe_fn)(void *); typedef int (*user_fn)(void *, int); typedef void *(*fr_fn)(void *, int, int, const char *);
+    typedef int (*cnt_fn)(void *, int); typedef uint64_t (*idx_fn)(void *, int, int); typedef const char *(*name_fn)(void *, uint64_t); typedef int (*gp_fn)(void *, uint64_t, FrGame *);
+    typedef int (*rel_fn)(void *, int); typedef void (*relu_fn)(void *, int, int); typedef int (*bgc_fn)(int, void *, int *); typedef int (*flc_fn)(int);
+    HMODULE sc = NULL, sa = NULL; void *cl = NULL, *fr = NULL; int pipe = 0, user = 0; ULONGLONG next_read = 0, retry = 0;
+    pipe_fn mkpipe = NULL; user_fn conn = NULL; fr_fn getfr = NULL; cnt_fn fcount = NULL; idx_fn fbyidx = NULL; name_fn fname = NULL; gp_fn fgame = NULL; rel_fn relpipe = NULL; relu_fn reluser = NULL; bgc_fn bgc = NULL; flc_fn flc = NULL;
+    (void)arg; g_fr_evt = CreateEventW(NULL, FALSE, FALSE, NULL); g_fr_free = CreateEventW(NULL, TRUE, TRUE, NULL);
+    while (!g_fr_quit) {
+        int run = steam_running(), want = run && GetTickCount64() > g_fr_hold && g_state != ST_RUNNING && !g_monitoring && g_wnd && IsWindowVisible(g_wnd) && !IsIconic(g_wnd);
+        if (want && !pipe && GetTickCount64() >= retry) {
+            retry = GetTickCount64() + 15000;
+            if (!sa) {                                                   /* the game's steam_api64.dll, used from a copy (the game's own file stays free for updates) */
+                wchar_t src[MAX_PATH * 2], dst[MAX_PATH * 2]; LONGLONG s1 = -1, s2 = -2, m1, m2;
+                swprintf(src, MAX_PATH * 2, L"%ls\\Engine\\Binaries\\ThirdParty\\Steamworks\\Steamv151\\Win64\\steam_api64.dll", g_game);
+                swprintf(dst, MAX_PATH * 2, L"%ls\\steam_api64.dll", g_base);
+                if (file_info(src, &s1, &m1) && (!file_info(dst, &s2, &m2) || s1 != s2)) CopyFileW(src, dst, FALSE);
+                if (file_info(dst, &s2, &m2)) sa = LoadLibraryExW(dst, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+                if (sa) { mkpipe = (pipe_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_CreateSteamPipe"); conn = (user_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_ConnectToGlobalUser");
+                    getfr = (fr_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_GetISteamFriends"); fcount = (cnt_fn)GetProcAddress(sa, "SteamAPI_ISteamFriends_GetFriendCount");
+                    fbyidx = (idx_fn)GetProcAddress(sa, "SteamAPI_ISteamFriends_GetFriendByIndex"); fname = (name_fn)GetProcAddress(sa, "SteamAPI_ISteamFriends_GetFriendPersonaName");
+                    fgame = (gp_fn)GetProcAddress(sa, "SteamAPI_ISteamFriends_GetFriendGamePlayed"); relpipe = (rel_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_BReleaseSteamPipe");
+                    reluser = (relu_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_ReleaseUser");
+                    if (!mkpipe || !conn || !getfr || !fcount || !fbyidx || !fname || !fgame || !relpipe || !reluser) { FreeLibrary(sa); sa = NULL; } } }
+            if (!sa) fr_set(3, NULL, 0, 0);
+            else {
+                if (!sc) { HKEY k; wchar_t sp[MAX_PATH] = L"", p[MAX_PATH * 2]; DWORD n = sizeof sp - sizeof(wchar_t);
+                    if (!RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", 0, KEY_READ, &k)) { RegQueryValueExW(k, L"SteamPath", NULL, NULL, (BYTE *)sp, &n); RegCloseKey(k); }
+                    for (wchar_t *q = sp; *q; q++) if (*q == L'/') *q = L'\\';
+                    if (sp[0]) { swprintf(p, MAX_PATH * 2, L"%ls\\steamclient64.dll", sp); sc = LoadLibraryExW(p, NULL, LOAD_WITH_ALTERED_SEARCH_PATH); }
+                    if (sc) { ci_fn ci = (ci_fn)GetProcAddress(sc, "CreateInterface"); cl = ci ? ci("SteamClient020", NULL) : NULL;
+                        bgc = (bgc_fn)GetProcAddress(sc, "Steam_BGetCallback"); flc = (flc_fn)GetProcAddress(sc, "Steam_FreeLastCallback"); } }
+                if (cl) {
+                    SetEnvironmentVariableW(L"SteamAppId", L"1583320"); SetEnvironmentVariableW(L"SteamGameId", L"1583320");
+                    pipe = mkpipe(cl); user = pipe ? conn(cl, pipe) : 0;
+                    SetEnvironmentVariableW(L"SteamAppId", NULL); SetEnvironmentVariableW(L"SteamGameId", NULL);
+                    if (pipe && !user) { relpipe(cl, pipe); pipe = 0; }
+                    fr = pipe ? getfr(cl, user, pipe, "SteamFriends017") : NULL;
+                    if (pipe && !fr) { reluser(cl, pipe, user); relpipe(cl, pipe); pipe = user = 0; }
+                    if (pipe) { InterlockedExchange(&g_fr_conn, 1); ResetEvent(g_fr_free); next_read = GetTickCount64() + 1500; llog("launcher build %d: friends: connected to Steam", PSO_BUILD); } }
+                if (!pipe) fr_set(2, NULL, 0, 0);
+            }
+        }
+        if (pipe && (!want || g_fr_quit)) {                              /* let go of Steam */
+            if (bgc && flc) { struct { int user, id; void *p; int sz; } m; int hc = 0; while (bgc(pipe, &m, &hc)) flc(pipe); }
+            reluser(cl, pipe, user); relpipe(cl, pipe); pipe = user = 0; fr = NULL;
+            InterlockedExchange(&g_fr_conn, 0); SetEvent(g_fr_free); retry = 0;
+            if (!run) fr_set(2, NULL, 0, 0);
+        }
+        if (!run && !pipe && g_fr_state != 2 && g_fr_state != 3) fr_set(2, NULL, 0, 0);
+        if (run && !pipe && (g_state == ST_RUNNING || g_monitoring) && g_fr_state == 0) fr_set(4, NULL, 0, 0);   /* build 46g: the game is open (it has Steam): say so, not "Looking..." */
+        if (pipe) {
+            if (bgc && flc) { struct { int user, id; void *p; int sz; } m; int hc = 0; for (int k = 0; k < 200 && bgc(pipe, &m, &hc); k++) flc(pipe); }      /* Steam's news for this connection */
+            if (GetTickCount64() >= next_read) {
+                static int said; if (!said) llog("friends: reading Steam's friend list");
+                wchar_t names[8][48]; int n = 0, more = 0, cnt = fcount(fr, 4 /* k_EFriendFlagImmediate */);
+                for (int i = 0; i < cnt && i < 2000; i++) { uint64_t id = fbyidx(fr, i, 4); FrGame g; memset(&g, 0, sizeof g);
+                    if (!fgame(fr, id, &g) || (g.game & 0xFFFFFF) != 1583320) continue;
+                    if (n < 8) { const char *nm = fname(fr, id); if (!nm || !nm[0]) nm = "?"; if (!MultiByteToWideChar(CP_UTF8, 0, nm, -1, names[n], 48)) wcscpy(names[n], L"?"); names[n][47] = 0; n++; }
+                    else more++; }
+                fr_set(1, names, n, more); next_read = GetTickCount64() + 10000; if (!said) { said = 1; llog("friends: %d on the list, %d in PSO", cnt, n + more); } }
+        }
+        WaitForSingleObject(g_fr_evt, pipe ? 1000 : 2000);
+    }
+    if (pipe) { reluser(cl, pipe, user); relpipe(cl, pipe); InterlockedExchange(&g_fr_conn, 0); SetEvent(g_fr_free); }
+    return 0;
+}
+
+#include "gpu_glass.h"
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 #ifdef PSO_SHOT
     if (g_live) switch (msg) {                                           /* the scripted review on the screen: the real mouse and keyboard are no part of it */
@@ -3807,6 +4519,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     }
 #endif
+    if (g_gpu) { LRESULT r_; if (gg_wndproc(h, msg, w, l, &r_)) return r_; }      /* build 46g: the card's picture answers the mouse, its size and its closing itself */
     switch (msg) {
     case WM_CREATE: {
         calc_layout(h); slow_facts();
@@ -3835,12 +4548,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if (top && left) return HTTOPLEFT; if (top && right) return HTTOPRIGHT;
         if (bottom && left) return HTBOTTOMLEFT; if (bottom && right) return HTBOTTOMRIGHT;
         if (left) return HTLEFT; if (right) return HTRIGHT; if (top) return HTTOP; if (bottom) return HTBOTTOM;
-        if (g_settings || g_outro_on) return HTCLIENT;
+        if (g_outro_on) return HTCLIENT;
+        if (g_dmenu && in_rect(&L.dmenu, p.x, p.y)) return HTCLIENT;
+        if (g_settings && (!IS_LOADER || in_rect(&L.set, p.x, p.y))) return HTCLIENT;      /* build 46: with Settings open the side bar still moves the window */
         if (!in_rect(&L.notes, p.x, p.y) && hit_item(p.x, p.y) == HOT_NONE) return HTCAPTION;      /* the window can be dragged by anything that isn't a button or the notes */
         return HTCLIENT;
     }
     case WM_SIZE: calc_layout(h); touch(h); kick(); return 0;
-    case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize.x = S(900); ((MINMAXINFO *)l)->ptMinTrackSize.y = S(560); return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO *)l)->ptMinTrackSize.x = S(860); ((MINMAXINFO *)l)->ptMinTrackSize.y = S(540); return 0;
     case WM_DPICHANGED: {
         g_dpi = HIWORD(w); make_fonts();
         RECT *r = (RECT *)l;
@@ -3850,7 +4565,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     }
     case WM_SETTINGCHANGE: motion_reread(h); break;
     case WM_ENTERSIZEMOVE: g_modal = 1; break;
-    case WM_EXITSIZEMOVE: g_modal = 0; g_frame_last = 0; break;
+    case WM_EXITSIZEMOVE: g_modal = 0; g_frame_last = 0; glass_kick(); break;
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: paint(h); return 0;
     case WM_MOUSEMOVE: on_mouse_move(h, GET_X_LPARAM(l), GET_Y_LPARAM(l)); return 0;
@@ -3860,14 +4575,15 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         break;
     case WM_LBUTTONDOWN: on_down(h, GET_X_LPARAM(l), GET_Y_LPARAM(l)); return 0;
     case WM_LBUTTONUP: on_up(h, GET_X_LPARAM(l), GET_Y_LPARAM(l)); return 0;
-    case WM_CAPTURECHANGED: if (g_pressed) { g_pressed = HOT_NONE; kick(); } return 0;
+    case WM_CAPTURECHANGED: if (g_pressed) { g_pressed = HOT_NONE; kick(); } glass_drop(h); return 0;
     case WM_MOUSEWHEEL: { POINT p = { GET_X_LPARAM(l), GET_Y_LPARAM(l) }; ScreenToClient(h, &p); on_wheel(h, p.x, p.y, GET_WHEEL_DELTA_WPARAM(w)); return 0; }
     case WM_KEYDOWN:
 #ifdef PSO_SHOT
         if (g_demo && w >= VK_F1 && w <= VK_F12) { demo_key(h, (int)w); return 0; }
 #endif
         on_key(h, (int)w, GetKeyState(VK_SHIFT) < 0); return 0;
-    case WM_ACTIVATE: kick(); break;
+    case WM_ACTIVATE: kick(); if (LOWORD(w) != WA_INACTIVE) glass_kick(); else dmenu_set(h, 0); break;
+    case WM_NCLBUTTONDOWN: dmenu_set(h, 0); break;
     case WM_TIMER:
         if (w == 1) { KillTimer(h, 1); g_paint_pending = 0;
             if (g_state == ST_DOWNLOADING && !g_full_refresh && L.dlmask) { for (int k = 0; k < L.nparts; k++) if (L.dlmask >> k & 1) touch_rc(h, &L.part[k]); }      /* download progress only changes these parts */
@@ -3880,6 +4596,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             LONGLONG d = g_done - g_last_done; g_last_done = g_done; int had = g_have_dir; double fg = g_free_gb;
             if (!g_demo) { if (g_state == ST_DOWNLOADING && d >= 0) g_speed = g_speed ? g_speed * 0.7 + d * 0.3 : (double)d; else g_speed = 0; }
             slow_facts(); if (had != g_have_dir || (loc_shown() && (int)fg != (int)g_free_gb)) touch(h);
+            if (IS_LOADER && !g_settings && !g_intro_on && win_shown(h)) { if (g_page == 0) touch_rc(h, &L.eu); else if (g_page == 2) touch_rc(h, &L.eu2); }      /* build 46: the EU clock */
+            {   static int n; if (++n % 3 == 0 && GetForegroundWindow() == h && !g_modal) glass_kick(); }      /* build 46: the glass follows what is behind */
         }
 #ifdef PSO_SHOT
         else if (w == 6) demo_tick(h);
@@ -3896,6 +4614,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_PLAY_NOW: if (g_state == ST_READY) play_now(); return 0;     /* build 24: the update check after Play found nothing new */
     case WM_APP + 0x78: g_settings = 0; PostMessage(h, WM_CLOSE, 0, 0); return 0;       /* the new launcher has been started: this one leaves */
     case WM_ASK_OLD: ask_old_game(h, (int)w); return 0;                                /* build 36: the old 2023 game's folder */
+    case WM_FRIENDS: if (g_page == 0) touch_rc(h, &L.friends); return 0;               /* build 46 */
+    case WM_GLASS_AFF: return pSetAffinity ? pSetAffinity(h, (DWORD)w) : 0;
+    case WM_GLASS: glass_apply(h); return 0;
     case WM_CLOSE:
         /* closing: a short goodbye first (not when hidden / minimised, not with animations off, and a second close is immediate) */
         if (!g_outro_on && g_motion && IsWindowVisible(h) && !IsIconic(h)) {
@@ -3905,7 +4626,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             return 0;
         }
         DestroyWindow(h); return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_DESTROY: if (g_gg_recreate) return 0; fr_quit(); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, msg, w, l);
 }
@@ -4372,7 +5093,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     typedef BOOL (WINAPI *ctx_fn)(HANDLE);
     ctx_fn setctx = (ctx_fn)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
     if (!setctx || !setctx((HANDLE)-4 /* PER_MONITOR_AWARE_V2 */)) SetProcessDPIAware();
-    InitializeCriticalSection(&g_cs); InitializeCriticalSection(&g_imgcs); InitializeCriticalSection(&g_selfcs); InitializeCriticalSection(&g_gamecs); g_selfupd_evt = CreateEventW(NULL, FALSE, FALSE, NULL);
+    InitializeCriticalSection(&g_cs); InitializeCriticalSection(&g_imgcs); InitializeCriticalSection(&g_glcs); InitializeCriticalSection(&g_frcs); InitializeCriticalSection(&g_selfcs); InitializeCriticalSection(&g_gamecs); g_selfupd_evt = CreateEventW(NULL, FALSE, FALSE, NULL);
 #ifdef PSO_SHOT
     int argc = 0; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     /* The test build is the made-up launcher unless it is told otherwise: nothing of the real one is read, written, asked or
@@ -4424,7 +5145,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
             first_look();                                                    /* reads the settings (may move g_game to the folder the player chose); build 39: and settles the look */
             wchar_t droot[4] = { g_game[0], L':', L'\\', 0 };
             if (_wcsicmp(def, g_game) && GetFileAttributesW(droot) == INVALID_FILE_ATTRIBUTES) {      /* that drive is not there (unplugged?) */
-                wchar_t msg[900]; swprintf(msg, 900, L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place.", g_game);
+                wchar_t msg[900]; swprintf(msg, 900, TR(L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place."), g_game);
                 if (MessageBoxW(NULL, msg, L"PSO UE4 Launcher", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES) return 0;
                 wcscpy(g_game, def); g_installed_once = 0; save_settings();
             }
@@ -4439,6 +5160,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
         if (g_ses) { DWORD mc = 16; WinHttpSetOption(g_ses, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &mc, sizeof mc); }   /* big files come in 6 pieces at once */
         WinHttpSetTimeouts(g_ses, 10000, 10000, 15000, 30000); }
     g_logo = load_image_mem(LOGO_PNG, sizeof LOGO_PNG);
+    g_bl = load_image_mem(BL_PNG, sizeof BL_PNG);      /* build 46c: the Ballers League badge */
     g_pso_bg = load_image_mem(PSO_BG_JPG, sizeof PSO_BG_JPG); g_pso_emblem = load_image_mem(PSO_EMBLEM_PNG, sizeof PSO_EMBLEM_PNG);
     look_pics_load();
     g_pso_ic[0] = load_image_mem(PSO_IC_GEAR_PNG, sizeof PSO_IC_GEAR_PNG); g_pso_ic[1] = load_image_mem(PSO_IC_BACK_PNG, sizeof PSO_IC_BACK_PNG); g_pso_ic[2] = load_image_mem(PSO_IC_PLAY_PNG, sizeof PSO_IC_PLAY_PNG);
@@ -4486,22 +5208,32 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.hIcon = LoadIcon(hi, MAKEINTRESOURCEW(1));
     if (!wc.hIcon) wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassW(&wc);
-    int ww = S(1040), wh = S(640);
+    if (IS_LOADER) gg_init();                                              /* build 46g: the loader look on the graphics card when it can (else as 46f) */
+    for (;;) {
+    int ww = S(960), wh = S(600);
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     if (wh > wa.bottom - wa.top) wh = wa.bottom - wa.top; if (ww > wa.right - wa.left) ww = wa.right - wa.left;
-    g_wnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, tool ? L"PSO UE4 Launcher (preview, made-up states)" : L"PSO UE4 Launcher",
-                            WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
+    if (g_gpu) gg_size(&ww, &wh, &wa);
+    g_wnd = CreateWindowExW(g_gpu ? WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP : WS_EX_APPWINDOW, wc.lpszClassName, tool ? L"PSO UE4 Launcher (preview, made-up states)" : L"PSO UE4 Launcher",
+                            g_gpu ? WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN : WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
                             wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, NULL, NULL, hi, NULL);
     /* per-monitor DPI of the monitor the window opened on */
     typedef UINT (WINAPI *dpi_fn)(HWND);
     dpi_fn getdpi = (dpi_fn)GetProcAddress(u32, "GetDpiForWindow");
     if (getdpi) { UINT d = getdpi(g_wnd); if (d && (int)d != g_dpi) { g_dpi = d; make_fonts(); calc_layout(g_wnd); } }
+    if (!g_gpu || gg_attach(g_wnd)) break;
+    g_gg_recreate = 1; DestroyWindow(g_wnd); g_gg_recreate = 0; gg_off();      /* the card can't show this window's picture: the window again, as 46f draws it */
+    }
+    (void)glass_grab; (void)glass_take_pos;                              /* build 46e: no screen capture - the glass looks through the window's own picture */
     g_intro0 = now_s(); g_intro_on = g_motion;
+    if (g_gpu) gg_intro();
     ShowWindow(g_wnd, show); UpdateWindow(g_wnd);
     if (!tool) {
         CloseHandle(CreateThread(NULL, 0, worker, NULL, 0, NULL));
         CloseHandle(CreateThread(NULL, 0, side_worker, NULL, 0, NULL));
         CloseHandle(CreateThread(NULL, 0, selfupd_thread, NULL, 0, NULL));
+        (void)glass_thread;
+        g_fr_th = CreateThread(NULL, 0, fr_thread, NULL, 0, NULL);
     }
 #ifdef PSO_SHOT
     else SetTimer(g_wnd, 6, 50, NULL);
@@ -4509,6 +5241,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     MSG msg;
     for (;;) {
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) return 0; TranslateMessage(&msg); DispatchMessageW(&msg); }
+        if (g_gpu) { gg_loop(); continue; }                                  /* build 46g: frames at the screen's refresh while something moves, else sleep */
         if (anim_active(g_wnd)) {
             double t0 = now_s(); DwmFlush();                               /* wait for the screen's next refresh: one frame per refresh, evenly spaced */
             if (now_s() - t0 < 0.0015) Sleep(2);                           /* (if Windows didn't wait, don't spin) */

@@ -7,7 +7,7 @@ This repository contains **only the player-side code**:
 | Folder | What it is |
 |---|---|
 | `addon/` | `xinput1_3.dll`: an add-on loaded by the game. It adds a dark **Moon** menu theme with an in-game Sun / Moon switch, coloured name tags and the scoreboard style, **goal effects** (visuals, sounds and a picker in the menu), a Goal Effects setting in Settings > Video, and keeps the launcher up to date. |
-| `launcher/` | `PSOLauncher.exe` (**build 44**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder; since build 37: looks to pick from in Settings; since build 39: a seventh look in the style of the game's own menus, which is the standard one; since build 40: it finds out by itself why it can't reach the server and gets around a broken DNS), starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
+| `launcher/` | `PSOLauncher.exe` (**build 46**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder; since build 37: looks to pick from in Settings; since build 39: a seventh look in the style of the game's own menus, which is the standard one; since build 40: it finds out by itself why it can't reach the server and gets around a broken DNS), starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
 
 **Not included, on purpose:**
 - The game itself (executable, `.pak` files, art). *Pro Soccer Online* belongs to Skywall Studios. Get it on Steam.
@@ -52,8 +52,12 @@ So nobody has to guess (everything is in `launcher/psolauncher.c`):
 - **Ask before updating** (Settings, build 27+): updates wait for you; the launcher first lists every file that changes (with size) and only installs when you say yes - the same for a new launcher build.
 - Starts the game, hides while you play, and checks for updates when the game closes. It can replace itself with a newer launcher build from the server, but only with the exact file (size and SHA-256) named in the signed list.
 - On Linux/Mac (Wine, Proton) it finds the real Steam folder; it recognises Wine by the `HKCU\Software\Wine` registry key Wine creates.
+- Draws its window with the graphics card (build 46+): Direct3D 11, its shaders compiled at start with Windows' `d3dcompiler_47.dll` (`gpu_glass.h`, `gpu_scene.h`, `th_loader.h`). Without a usable graphics card it uses Windows' software renderer (WARP), and without that the older drawing. It draws nothing while the window is behind other windows or minimised.
+- **Friends in PSO** (build 46+): while its window is open and the game is not running, it connects to the Steam app on your PC as Pro Soccer Online (app 1583320, through a copy of the game's own `steam_api64.dll` in `%LOCALAPPDATA%\UE4PSO`) and reads which of your Steam friends are in Pro Soccer Online. So Steam shows you in Pro Soccer Online while the launcher is open. The names stay on your PC. It lets go of Steam before the game starts, while the game runs, and while the launcher is hidden or minimised.
+- **Playing now** (build 46+): while the game runs, the launcher's regular question to the server (every 20 s) carries a header `X-PSO-Open` with a random number made fresh each time the launcher starts, so the server can count how many players have the game open. Nothing else is in it.
+- **Backup way in** (build 46+): when the server can't be reached the normal way, nor through the name lookup above, it tries a backup address: the one the server last named (kept as `backup=` in `%LOCALAPPDATA%\UE4PSO\launcher-settings.txt`), otherwise the one built in (`BACKUP_SERVER` in `psolauncher.c`). The same signed list and SHA-256 checks apply. It writes that address (only the name) to `%LOCALAPPDATA%\ProSoccerOnline\Saved\PsoBackupHost.txt` for the game.
 - Logs to `%LOCALAPPDATA%\UE4PSO\launcher.log`.
-- The font is Space Grotesk (SIL Open Font License 1.1, see the note at the top of `fonts.h`).
+- The fonts are Space Grotesk and, since build 46, Inter (both SIL Open Font License 1.1; see the notes at the top of `fonts.h` and `font_inter.h`).
 
 Settings are saved in `%LOCALAPPDATA%\UE4PSO` (`theme.txt`, `goalfx-on.txt`, ...), and the log is `pso-addon.log` in the same folder.
 
@@ -93,7 +97,7 @@ zig cc -target x86_64-windows-gnu pso_addon.c xinput1_3.def -lwinhttp -luser32 -
 ```
 
 **Launcher**
-1. Put your own `hero.jpg`, `backdrop.jpg`, `logo.png` and `app.ico` in `launcher/` and run `python make_art.py`. The images are not included.
+1. Put your own pictures (the list is at the top of `make_art.py`) and `app.ico` in `launcher/` and run `python make_art.py`; it writes `art.h` and `gpu_icon.h`. The images are not included.
 2. The server address is `DEFAULT_SERVER` in `psolauncher.c` (`play.pso-ue4.com`). For your own server, change it or put `server=<address>` in a `PSOLauncher.ini` next to the exe.
 3. Build (zig 0.17.1, `pip install ziglang==0.17.1`):
 ```
