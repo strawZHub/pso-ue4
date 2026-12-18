@@ -2,6 +2,23 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-18 19:24 UTC - 1.6.4 list (`PSO-FILES-164`) - version 38 - 114 entries
+
+Launcher build 47 checks psoac.dll before play and repairs a missing or damaged copy. This release changes only the signed launcher. The game pak change below covers versions 36 and 37 since the last logged list.
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 5,303,339,063 bytes - sha256 `a96f13b38a83e785d01400e70e153e803e464f853236384aa9810c0300dad09f`
+- CHANGED `@launcher` - 3,091,744 bytes - sha256 `017190f7895a44efbd95974ee46435f225cf0c09837749b65e0ad006c1a3315e`
+
+Signed list SHA-256: `c0e742c5ee84661417666f200b0d31c7aede92f602b1b8fffd99bba532076eab`
+Signature: `042a630546f6c4706e4bc0939d78197899f1b21cd2717377d23138420d70105930127fe289e978b477ffed128bbe0b03e4b698aa865ac68d446b69ec99e1b7b4`
+
+## 2026-12-18 19:24 UTC - version 69 - 116 entries
+
+Launcher build 47 checks psoac.dll before play and repairs a missing or damaged copy. This release changes only the signed launcher.
+- CHANGED `@launcher` - 3,091,744 bytes - sha256 `017190f7895a44efbd95974ee46435f225cf0c09837749b65e0ad006c1a3315e`
+
+Signed list SHA-256: `68d86ff00c0bd84464dc691a6059fbc9fe4b6415a1a2b894c54487ff4dc08e06`
+Signature: `155f72e005cd79ac5979e5015226fe9cadc8cc67c33a1cf2177a2b15146292d093ea1d568084f7d8f9330141975fc2334049b26e19f3ad709f76df44b4e0fd19`
+
 ## 2026-12-18 00:50 UTC - 1.6.4 list (`PSO-FILES-164`) - version 35 - 114 entries
 
 Launcher build 46 (see the entry below). This log has no entries for versions 32 to 34 (2026-12-15 and 2026-12-16: game updates), so the lines below are every difference from version 31.

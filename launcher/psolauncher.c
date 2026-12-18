@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 46          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 47          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -351,7 +351,14 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"Opens the PSO UE4 Discord in your browser", L"PSO UE4 Discord'u tarayıcında açılır" },
     { L"Opens the Ballers League Discord in your browser", L"Ballers League Discord'u tarayıcında açılır" },
     { L"Opens the game folder", L"Oyun klasörü açılır" },
-    { L"Repair starts checking every game file", L"Onarım her oyun dosyasını kontrol etmeye başlar" }
+    { L"Repair starts checking every game file", L"Onarım her oyun dosyasını kontrol etmeye başlar" },
+    { L"psoac.dll missing after repair. Check protection history.", L"Onarım sonrası psoac.dll eksik. Koruma geçmişine bak." },
+    { L"psoac.dll access error (%lu). Check protection history.", L"psoac.dll erişim hatası (%lu). Koruma geçmişine bak." },
+    { L"psoac.dll failed verification. Press Retry.", L"psoac.dll doğrulanamadı. Tekrar Dene'ye bas." },
+    { L"psoac.dll download failed. Press Retry.", L"psoac.dll indirilemedi. Tekrar Dene'ye bas." },
+    { L"psoac.dll is in use (%lu). Close the game and retry.", L"psoac.dll kullanımda (%lu). Oyunu kapatıp tekrar dene." },
+    { L"psoac.dll needs disk space. Free space and retry.", L"psoac.dll için diskte yer açıp tekrar dene." },
+    { L"Checking psoac.dll...", L"psoac.dll kontrol ediliyor..." }
 };
 static const wchar_t *TR(const wchar_t *s) {
     if (!g_lang || !s || !*s) return s;
@@ -840,6 +847,7 @@ again:
     return 1;
 }
 
+#include "ac_repair.h"
 static LONGLONG pc_plan(FileEnt *e);
 /* mark which files must be downloaded; returns bytes needed */
 static LONGLONG check_files(void) {
@@ -849,6 +857,12 @@ static LONGLONG check_files(void) {
         wchar_t fp[MAX_PATH * 2]; LONGLONG s, mt;
         path_of(e->p, fp);
         e->need = 1;
+        if (ac_file(e)) {
+            /* The DLL can change independently of the cached size and timestamp. */
+            e->need = ac_needs_download(e);
+            if (e->need) need += e->s;
+            continue;
+        }
         if (file_info(fp, &s, &mt) && s == e->s) {
             const char *known = NULL;
             for (int k = 0; k < g_ncache; k++)
@@ -1317,14 +1331,20 @@ static int download_file(FileEnt *e) {
         if (code == 200 && have) { gd_add(-have); have = 0; }          /* server ignored the resume */
         else if (code != 206 && code != 200) { WinHttpCloseHandle(r); return 0; }
         HANDLE f = CreateFileW(part, GENERIC_WRITE, 0, NULL, have ? OPEN_ALWAYS : CREATE_ALWAYS, 0, NULL);
-        if (f == INVALID_HANDLE_VALUE) { WinHttpCloseHandle(r); return 0; }
+        if (f == INVALID_HANDLE_VALUE) {
+            if (ac_file(e)) ac_failed("create temporary file", GetLastError());
+            WinHttpCloseHandle(r); return 0;
+        }
         LARGE_INTEGER z; z.QuadPart = have; SetFilePointerEx(f, z, NULL, FILE_BEGIN); SetEndOfFile(f);
         char *buf = (char *)malloc(1 << 18); DWORD got, wr; int ok = 1;     /* (own buffer: 8 files at once) */
         if (!buf) { CloseHandle(f); WinHttpCloseHandle(r); return 0; }
         for (;;) {
             if (!WinHttpReadData(r, buf, 1 << 18, &got)) { ok = 0; break; }
             if (!got) break;
-            if (!WriteFile(f, buf, got, &wr, NULL) || wr != got) { ok = 0; break; }
+            if (!WriteFile(f, buf, got, &wr, NULL) || wr != got) {
+                if (ac_file(e)) ac_failed("write temporary file", GetLastError());
+                ok = 0; break;
+            }
             have += got; gd_add(got);
             PostMessage(g_wnd, WM_REFRESH, 2, 0);      /* 2 = download progress only */
         }
@@ -1338,6 +1358,7 @@ check:;
         g_ckstep = e->pmap ? L" (2 of 2)" : L""; set_status(ST_CHECKING, L"Checking game files%ls...", TR(g_ckstep));
         HANDLE pf = CreateFileW(part, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL); if (pf != INVALID_HANDLE_VALUE) { FlushFileBuffers(pf); CloseHandle(pf); } }
     good = g_signed && sha256_big(e, part, h, big) && !strcmp(h, e->h2);
+    if (!good && ac_file(e)) ac_failed("verify download", ERROR_CRC);
     if (big) set_status(ST_DOWNLOADING, L"Downloading...");
     if (!good && g_signed && big && e->pc && g_cdn[0] && pc_begin(e)) {      /* build 44: not the signed file: only the wrong pieces again, not all of it */
         if (pc_salvage(e, part, mp, 1) && pc_missing(e)) return 0;
@@ -1345,7 +1366,17 @@ check:;
     if (!good) { DeleteFileW(prog); if (e->pmap) { llog("%s: pieces put together but the file doesn't match", e->p); e->pc = 0; } pc_drop(e); DeleteFileW(part); if (from_cdn) e->cdn = 0; return 0; }
     unsigned char *pw = e->pw; e->pw = NULL; pc_free(e);
     SetFileAttributesW(fp, FILE_ATTRIBUTE_NORMAL);
-    if (!MoveFileExW(part, fp, MOVEFILE_REPLACE_EXISTING)) { free(pw); return 0; }
+    if (!MoveFileExW(part, fp, MOVEFILE_REPLACE_EXISTING)) {
+        if (ac_file(e)) ac_failed("install", GetLastError());
+        free(pw); return 0;
+    }
+    if (ac_file(e)) {
+        DWORD err = ac_probe(e);
+        if (err) { ac_failed("verify installed file", err); free(pw); return 0; }
+        strcpy(ac_installed_hash, e->h2);
+        InterlockedExchange(&ac_installed, 1);
+        llog("psoac.dll: installed and verified against signed list");
+    }
     if (big) { DeleteFileW(mp); DeleteFileW(prog); }
     if (big && g_hst) rec_save(e, fp, pw, g_hst, g_hstn);           /* build 43: what this check found out, for the next update */
     free(pw);
@@ -1364,9 +1395,16 @@ static DWORD WINAPI small_thread(LPVOID u) {           /* takes the next small f
         for (int tries = 0; tries < 3 && !ok; tries++) {
             t_gd = 0;
             ok = download_file(&g_files[i]);
-            if (!ok) { InterlockedExchangeAdd64(&g_done, -t_gd); Sleep(1500); }
+            if (!ok) {
+                InterlockedExchangeAdd64(&g_done, -t_gd);
+                if (ac_file(&g_files[i]) && ac_error) break;
+                Sleep(1500);
+            }
         }
-        if (!ok) { g_sm_fail = 1; return 0; }
+        if (!ok) {
+            if (ac_file(&g_files[i]) && !ac_error) ac_failed("download", ERROR_BAD_NET_RESP);
+            g_sm_fail = 1; return 0;
+        }
     }
 }
 
@@ -1560,6 +1598,17 @@ static void game_backup(void) {
     n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH);
     if (n && n < MAX_PATH) { wcscat(dir, L"\\ProSoccerOnline\\Saved"); bk_write(dir, want); }
 }
+/* Called with the game lock held and all download threads joined. */
+static void ac_wait_retry(void) {
+    g_auto_retry = 0;
+    g_go = 0;
+    InterlockedExchange(&g_play_pending, 0);
+    ac_show_error();
+    LeaveCriticalSection(&g_gamecs);
+    wait_click(0);
+    InterlockedExchange(&ac_installed, 0);
+    InterlockedExchange(&ac_error, 0);
+}
 static DWORD WINAPI worker(LPVOID u) {
     (void)u;
     game_backup();
@@ -1614,8 +1663,15 @@ static DWORD WINAPI worker(LPVOID u) {
 
         InterlockedExchange(&g_rescan, 0);       /* (what is looked at now is what is there, also after an uninstall) */
         set_status(ST_CHECKING, L"Checking game files...");
+        if (g_repair) InterlockedExchange(&ac_installed, 0);
+        if (!ac_entry()) {
+            ac_failed("required entry missing or invalid", ERROR_CRC);
+            InterlockedExchange(&g_repair, 0);
+            ac_wait_retry(); continue;
+        }
         LONGLONG need = check_files();
         if (InterlockedExchange(&g_repair, 0)) llog("launcher build %d: repair: %lld bytes to fetch", PSO_BUILD, need);
+        if (ac_error) { ac_wait_retry(); continue; }
         if (need && !g_signed) {                 /* build 26: nothing is downloaded from a list the owner didn't sign */
             set_status(ST_ERROR, L"This update isn't approved by " APPROVER_NAME L" yet, so it isn't downloaded (that keeps your PC safe). Trying again in a minute...");
             LeaveCriticalSection(&g_gamecs);
@@ -1704,10 +1760,12 @@ static DWORD WINAPI worker(LPVOID u) {
             set_status(-1, L"Downloading %ls", wn);
             LONGLONG before = g_done;
             int tries = 0;
-            while (!(ok = download_file(&g_files[i])) && ++tries < 3) { g_done = before; Sleep(2000); }
+            while (!(ok = download_file(&g_files[i])) && !ac_error && ++tries < 3) { g_done = before; Sleep(2000); }
+            if (!ok && ac_file(&g_files[i]) && !ac_error) ac_failed("download", ERROR_BAD_NET_RESP);
         }
         save_cache();
         free(g_cache); g_cache = NULL; g_ncache = 0; load_cache();   /* remember what was just verified */
+        if (ac_error) { ac_wait_retry(); continue; }
         if (!ok) {
             /* often the owner just published something newer: fetch the new file list and carry on by itself */
             if (++g_auto_retry <= 2) { LeaveCriticalSection(&g_gamecs); Sleep(1500); continue; }
@@ -1798,6 +1856,27 @@ static void play(void) {                          /* build 24: Play looks for an
     play_now();
 }
 static void fr_let_go(void);
+/* Both Play and "start after update" come here. A rescan uses the normal
+   signed updater, including any server override in PSOLauncher.ini. */
+static int ac_before_play(void) {
+    if (g_state != ST_READY) return 0;
+    if (!TryEnterCriticalSection(&g_gamecs)) {
+        InterlockedExchange(&g_play_pending, 1);
+        set_status(ST_CHECKING, L"Checking psoac.dll...");
+        InterlockedExchange(&g_recheck, 1);
+        return 0;
+    }
+    DWORD err = ac_probe(ac_entry());
+    if (err) {
+        llog("psoac.dll: pre-launch check failed (error %lu), rescanning", err);
+        set_status(ST_CHECKING, L"Checking psoac.dll...");
+        InterlockedExchange(&g_play_after, 1);
+        InterlockedExchange(&g_rescan, 1);
+        InterlockedExchange(&g_recheck, 1);
+    }
+    LeaveCriticalSection(&g_gamecs);
+    return !err;
+}
 static void play_now(void) {
     fr_let_go();                                  /* build 46: the friends list lets go of Steam before the game starts */
     if (game_running()) { if (!g_stay_open) ShowWindow(g_wnd, SW_HIDE); start_monitor(); return; }
@@ -1809,6 +1888,7 @@ static void play_now(void) {
         if (a == IDYES) { ShellExecuteW(NULL, L"open", L"steam://open/main", NULL, NULL, SW_SHOWNORMAL); return; }
         if (a != IDNO) return;
     }
+    if (!ac_before_play()) return;
     wchar_t exe[MAX_PATH * 2]; swprintf(exe, MAX_PATH * 2, L"%ls\\ProSoccerOnline.exe", g_game);
     STARTUPINFOW si = { sizeof si }; PROCESS_INFORMATION pi;
     if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, g_game, &si, &pi)) {
@@ -1816,6 +1896,7 @@ static void play_now(void) {
         return;
     }
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    InterlockedExchange(&ac_installed, 0);
     if (!g_stay_open) ShowWindow(g_wnd, SW_HIDE);  /* game started: the launcher gets out of the way (unless the player wants it kept open) ... */
     start_monitor();                               /* ... and comes back when the game is closed */
 }
@@ -3837,7 +3918,8 @@ static void uninstall_game(HWND h) {
     int left = 0, gone = 0, r = uninstall_dir(dir, why, 500, &left, &gone);
     if (r) {                                                             /* the game is gone (or mostly): back to "not installed", and the worker starts from the top */
         wchar_t p[MAX_PATH * 2];
-        g_installed_once = 0; g_auto_retry = 0; g_unin_left = r == 2;
+    g_installed_once = 0; g_auto_retry = 0; g_unin_left = r == 2;
+    InterlockedExchange(&ac_installed, 0);
         swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base); DeleteFileW(p);
         swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p); rec_delete(); ck_delete();
         free(g_cache); g_cache = NULL; g_ncache = 0;
