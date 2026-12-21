@@ -13,17 +13,19 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 47 (current)
+## Launcher - build 48 (current)
 
 ```
-SHA256:  017190f7895a44efbd95974ee46435f225cf0c09837749b65e0ad006c1a3315e
-file:    PSOLauncher.exe  (3,091,744 bytes, code-signed)
+SHA256:  b6ab470023a4c4886047ebae256bc422733a23d2e5a4e705320fc0d56d0970d9
+file:    PSOLauncher.exe  (4,619,040 bytes, code-signed)
 built from: launcher/ at this commit + the launcher's pictures (art.h, gpu_icon.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 47 checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 48 adds the Phoenix switch, verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
 The exe carries a code signature with a time stamp (Windows: Properties > Digital Signatures), so a build of your own from this source always has another hash than the published file.
+Build 47 previously served the original game. SHA-256 `017190f7895a44efbd95974ee46435f225cf0c09837749b65e0ad006c1a3315e`, 3,091,744 bytes, code-signed.
+
 Build 46 introduced the new launcher layout, Friends in PSO and the backup connection. SHA-256 `c82abe514ad4b49db554f23a516b4bbd1ab8cdce19237c4d35db0cfbeba86993`, 3,087,136 bytes, code-signed.
 Build 44 (previous: build 43 with time left on long checks, checks and downloads that go on after a restart, and pieces kept when a new version comes out in between): `c778e2a688eac18cde79a0d81f27fecd07363710e469060b364529f8759a3f29`, 1,823,520 bytes, code-signed (same key).
 Build 43 (previous: build 42 with quick updates of the one game pak): `b7d1b9c8701b3168c6ad5b2b93cfcf259ee2eaae48fb49345832fa49ce51af46`, 1,815,328 bytes, code-signed (same key).

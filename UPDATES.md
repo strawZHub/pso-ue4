@@ -2,6 +2,28 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-21 - PSO-FILES-164 - version 45 - launcher 48
+
+Phoenix uses the new executable and one merged game package. Changes below are relative to the previous list in this repository.
+
+- ADDED `Phoenix.exe` - 265,728 bytes - SHA-256 `5848fd51d0a2cd56db212dd7abcd5a8c49b0ce47b67ade72070aefe264d7fcce`
+- CHANGED `ProSoccerOnline/Binaries/Win64/ProSoccerOnline-Win64-Shipping.exe` - 105,088,000 bytes - SHA-256 `73521311ee5bb01893913e4efec78dba30dba966a749035e3ebc6277ab0d1159`
+- CHANGED `ProSoccerOnline/Binaries/Win64/dsound.dll` - 177,152 bytes - SHA-256 `1331426f2ef853428d555dbacb3678008129f3dd26c6e4cec7061a96fb0e3f1d`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 5,499,552,743 bytes - SHA-256 `40d55f9b49efae53cc3dd65bf67686821d876b0157a3f5447c7069cb5ff169e2`
+- CHANGED `@launcher` - 4,619,040 bytes - SHA-256 `b6ab470023a4c4886047ebae256bc422733a23d2e5a4e705320fc0d56d0970d9`
+
+Signed list SHA-256 `643ccf7407e63485306101736e95c9b90ff12c63d725836e80d1bea2f23f577d`  
+Signature `577811bf2fe3c90c657ac5c0430b4e598681dda035171b706296d0f7be48576158bc1d201890d2dcafc9f5a6d7ef8679599b11e97c8e1afe4a7f13236b69d84f`
+
+## 2026-12-21 - PSO-FILES-1 - version 70 - launcher 48
+
+This legacy list updates the launcher only.
+
+- CHANGED `@launcher` - 4,619,040 bytes - SHA-256 `b6ab470023a4c4886047ebae256bc422733a23d2e5a4e705320fc0d56d0970d9`
+
+Signed list SHA-256 `a72247940477c406620daf30fe4fffd53c8731aeac560b9203f3c751f3f89efb`  
+Signature `e9fe743799e2cef24ad01e3536f406f45cf1cba9fb00eecdeec8b931389f92617b2453b63f0c20e903e987c6249b59fe2cf86af42fbbe0565510e2d4e71107a1`
+
 ## 2026-12-18 19:24 UTC - 1.6.4 list (`PSO-FILES-164`) - version 38 - 114 entries
 
 Launcher build 47 checks psoac.dll before play and repairs a missing or damaged copy. This release changes only the signed launcher. The game pak change below covers versions 36 and 37 since the last logged list.
