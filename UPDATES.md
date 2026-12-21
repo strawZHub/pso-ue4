@@ -2,6 +2,26 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-21 - PSO-FILES-164 - version 46 - launcher 49
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,627,232 bytes - SHA-256 `4d3ad6115282c4a4fcdb52e1cb53d6868e8d92d296a5366f62fdfc165ba7176d`
+
+Signed list SHA-256 `9620dc1044053c845ba521596ea8060c5c862363a96667614e20c407c83ac05c`
+
+Signature `fcfa6b24144c434e4cc61067d14fc2a3b9d9f6365f15c5984449fa3041609e3114e3d98580aa8bbae6a7a311bd436a298e49bdf61e1f8a81a87ade011d79426e`
+
+## 2026-12-21 - PSO-FILES-1 - version 71 - launcher 49
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,627,232 bytes - SHA-256 `4d3ad6115282c4a4fcdb52e1cb53d6868e8d92d296a5366f62fdfc165ba7176d`
+
+Signed list SHA-256 `d81953f282339cd1e9d2f85ad7c7108b5cb3a900ccf9b4b09a482caeeed4a848`
+
+Signature `d283f215a16fb5ee6438373eaa5e4e966e0eb9222197cdf0fc86fc0c201290d4ce7305cfa776001534bca9ff0d816f09dd19fe4c2826128d95aba79e2622392d`
+
 ## 2026-12-21 - PSO-FILES-164 - version 45 - launcher 48
 
 Phoenix uses the new executable and one merged game package. Changes below are relative to the previous list in this repository.

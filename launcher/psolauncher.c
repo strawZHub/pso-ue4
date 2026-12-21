@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 48          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 49          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -122,6 +122,9 @@ static volatile LONG g_old_posted, g_old_disk_posted;                     /* bui
 static int old_game_there(void);
 static int holds_old_game(const wchar_t *dir);
 /* the player's own choices, kept in %LOCALAPPDATA%\UE4PSO\launcher-settings.txt */
+static volatile LONG g_dx11;  /* DX12 until a player explicitly selects DX11 */
+static const wchar_t *const dx_names[2] = { L"DX11", L"DX12" };
+static int dx_index(void) { return g_dx11 ? 0 : 1; }
 static int g_stay_open;               /* 1 = the launcher stays on screen while the game runs (0 = it hides and comes back afterwards) */
 static int g_anim_pref = 1;           /* 1 = opening, closing and the moving background */
 /* Local dual-client build. Never rewrite the public launcher's wallpaper or game folder to select a client. */
@@ -310,6 +313,8 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"GENERAL", L"GENEL" },
     { L"GAME FILES", L"OYUN DOSYALARI" },
     { L"Language", L"Dil" },
+    { L"Graphics API", L"Grafik API'si" },
+    { L"Applies the next time you start Phoenix", L"Phoenix bir sonraki açılışta bu ayarı kullanır" },
     { L"The launcher's language", L"Başlatıcının dili" },
     { L"Game folder", L"Oyun klasörü" },
     { L"Open", L"Aç" },
@@ -1870,7 +1875,7 @@ static void start_monitor(void) {
     g_monitoring = 1;
     CloseHandle(CreateThread(NULL, 0, monitor, NULL, 0, NULL));
 }
-static void play_now(int edition);
+static void play_now(int edition,int dx11);
 static void play(void) {                          /* build 24: Play looks for an update first (the worker answers with WM_PLAY_NOW or an update) */
     if (ph_blocked(g_ph)) return;
     if (g_state == ST_READY && !game_running() && !g_monitoring) {
@@ -1899,7 +1904,7 @@ static int ac_before_play(void) {
     LeaveCriticalSection(&g_gamecs);
     return !err;
 }
-static void play_now(int edition) {
+static void play_now(int edition,int dx11) {
     if (ph_blocked(edition) || edition!=g_ph) return;
     fr_let_go();                                  /* build 46: the friends list lets go of Steam before the game starts */
     if (game_running()) { if (!g_stay_open) ShowWindow(g_wnd, SW_HIDE); start_monitor(); return; }
@@ -1913,11 +1918,12 @@ static void play_now(int edition) {
     }
     if (edition!=g_ph || g_updating || !ac_before_play()) return;
     wchar_t exe[MAX_PATH * 2];
-    const wchar_t *dir=client_path(edition,exe);
+    wchar_t cmd[PH_CMD_CAP];
+    const wchar_t *dir=client_path(edition,dx11,exe);
     if (!team_kit_before_play(dir)) { MessageBoxW(g_wnd,L"Close the game and check access to your team saves before trying again.",L"Team Customization",MB_ICONERROR); return; }
     STARTUPINFOW si = { sizeof si }; PROCESS_INFORMATION pi;
     if (edition) si.dwFlags = STARTF_FORCEOFFFEEDBACK;
-    if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
+    if (!CreateProcessW(exe, ph_command(edition,dx11,exe,cmd), NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
         if (edition) {
             MessageBoxW(g_wnd,L"Could not start Phoenix. Repair the game files and try again.",L"PSO Phoenix",MB_ICONERROR);
             return;
@@ -2216,7 +2222,7 @@ static void fmt_last(long long t, wchar_t *out, int cap) {
 typedef struct { int W, H, M, tb, srow, nparts, setpad, ipad; unsigned dlmask;      /* ipad: how far a button's glow or shadow reaches beyond its box; dlmask: the parts a download's progress changes (bit k = part k) */
                  RECT hero, act, play, bmin, bclose, notes, server, title, gear, change, set, sclose, tog[2], sw[NTHEMES], sfolder, sunin;
                  RECT logo, ntext, part[NPARTS];
-                 RECT tab[4], steam, bdisc, bleag, dmenu, drow[2], lang[2], eu, eu2, na, srvrow, friends, you, nlink, status, brepair;      /* build 46: the loader's own boxes */
+                 RECT tab[4], steam, bdisc, bleag, dmenu, drow[2], lang[2], dx[2], play_dx[2], eu, eu2, na, srvrow, friends, you, nlink, status, brepair;      /* build 46: the loader's own boxes */
                  RECT secseg[2], greset, gsty[6], gsl[5], gtn[8], gtog;      /* build 46d: Settings > General / Glass, and the Glass controls */
                  int pdx[NPARTS], pdy[NPARTS], fly; unsigned norise; } Layout;      /* fly: parts come in from pdx/pdy (-1, 0, 1); norise: parts that only fade */
 static Layout L;
@@ -2240,7 +2246,7 @@ static int set_card(int cw, int head, int row, int foot) {
 
 /* ------------------------------------------------------------ interaction state */
 enum { HOT_NONE, HOT_PLAY, HOT_MIN, HOT_CLOSE, HOT_GEAR, HOT_CHANGE, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_NLINK,
-       HOT_SCLOSE, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_SUNIN, HOT_REPAIR, HOT_LANG0, HOT_LANG1,
+       HOT_SCLOSE, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_SUNIN, HOT_REPAIR, HOT_DX11, HOT_DX12, HOT_LANG0, HOT_LANG1,
        HOT_SEC0, HOT_SEC1, HOT_GRESET, HOT_GSTY0, HOT_GSTY_LAST = HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL_LAST = HOT_GSL0 + 4, HOT_GTN0, HOT_GTN_LAST = HOT_GTN0 + 7, HOT_GGLINT, HOT_SEC2, HOT_WAL0, HOT_WAL_LAST = HOT_WAL0 + WALL_COUNT - 1,      /* build 46d; 46g: Settings > Wallpaper */
        HOT_THEME, HOT_THEME_LAST = HOT_THEME + NTHEMES - 1, HOT_SOUT, HOT_ORIGINAL, HOT_PHOENIX, HOT_COUNT };      /* HOT_THEME + i = the sign of look i in the picker */
 static int g_settings;               /* the settings card is open */
@@ -2335,6 +2341,8 @@ static int btn_enabled(void) { return !ph_blocked(g_ph) && !ph_busy && !g_updati
 /* does this thing answer to the mouse and the keyboard right now */
 static int item_live(int it) {
     if (g_theme == T_LOADER) {                                           /* build 46d: Settings shows General or Glass */
+        if (it == HOT_DX11 || it == HOT_DX12)
+            return g_settings ? g_setsec == 0 : g_page == 0;
         if (it == HOT_SEC0 || it == HOT_SEC1) return g_settings;
         if (it == HOT_SEC2) return g_settings && g_gpu;                 /* build 46g: Wallpaper (the card's look only) */
         if (it >= HOT_WAL0 && it <= HOT_WAL_LAST) return g_settings && g_gpu && g_setsec == 2;
@@ -3608,7 +3616,8 @@ static void touch_part_of(HWND h, const RECT *r) {                      /* the p
     if (!any) touch_rc(h, r);
 }
 static void touch_item(HWND h, int item) {                              /* a thing that can be pointed at: its box and what reaches beyond it */
-    const RECT *r = item == HOT_PLAY ? &L.play : item == HOT_CHANGE ? &L.change : item == HOT_MIN ? &L.bmin : item == HOT_CLOSE ? &L.bclose : item == HOT_GEAR ? &L.gear
+    const RECT *r = !g_settings && (item == HOT_DX11 || item == HOT_DX12) ? &L.play_dx[item - HOT_DX11]
+                  : item == HOT_PLAY ? &L.play : item == HOT_CHANGE ? &L.change : item == HOT_MIN ? &L.bmin : item == HOT_CLOSE ? &L.bclose : item == HOT_GEAR ? &L.gear
                   : item >= HOT_TAB0 && item <= HOT_TAB3 ? &L.tab[item - HOT_TAB0] : item == HOT_DISC ? &L.bdisc : item == HOT_DUE4 ? &L.drow[0] : item == HOT_LEAG ? &L.drow[1] : (item == HOT_NLINK || item == HOT_ORIGINAL || item == HOT_PHOENIX) ? &L.nlink
                   : item == HOT_SEC0 ? &L.secseg[0] : item == HOT_SEC1 ? &L.secseg[1] : NULL;
     if (r) { RECT g = rc_grow(*r, L.ipad, L.ipad); touch_rc(h, &g); }
@@ -3642,6 +3651,8 @@ static int hit_item(int x, int y) {
                 return HOT_NONE; }
             if (in_rect(&L.lang[0], x, y)) return HOT_LANG0;
             if (in_rect(&L.lang[1], x, y)) return HOT_LANG1;
+            if (in_rect(&L.dx[0], x, y)) return HOT_DX11;
+            if (in_rect(&L.dx[1], x, y)) return HOT_DX12;
             if (in_rect(&L.tog[0], x, y)) return HOT_TOG1;
             if (in_rect(&L.tog[1], x, y)) return HOT_TOG2;
             if (in_rect(&L.sfolder, x, y)) return HOT_SFOLDER;
@@ -3650,6 +3661,8 @@ static int hit_item(int x, int y) {
             return HOT_NONE; }
         if (g_page == 0) {
             if (in_rect(&L.play, x, y)) return HOT_PLAY;
+            if (in_rect(&L.play_dx[0], x, y)) return HOT_DX11;
+            if (in_rect(&L.play_dx[1], x, y)) return HOT_DX12;
             if (loc_shown() && g_state == ST_NEED && in_rect(&L.change, x, y)) return HOT_CHANGE;
             if (!IsRectEmpty(&L.nlink) && in_rect(&L.nlink, x, y)) return x < L.nlink.left + S(92) ? HOT_ORIGINAL : HOT_PHOENIX; }
         return HOT_NONE;
@@ -3757,6 +3770,7 @@ static void save_settings(void) {
     /* build 36: "gamedir=" is the 2023 game's folder (older launchers still read it), "gamedir164=" is 1.6.4's */
     if (old[0]) fprintf(f, "gamedir=%s\r\n", old);
     fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\nlookgen=%d\r\nlang=%s\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, LOOK_GEN, g_lang ? "tr" : "en");
+    fprintf(f, "graphicsapi=%d\r\n", g_dx11 ? 11 : 12);
     fprintf(f, "wallpaper=%d\r\n", g_wall);      /* build 46g */
     if (g_backup[0]) { char bk[256]; WideCharToMultiByte(CP_UTF8, 0, g_backup, -1, bk, sizeof bk, NULL, NULL); fprintf(f, "backup=%s\r\n", bk); }   /* build 46g */
     fprintf(f, "glass3=%d,%d,%d,%d,%d,%d,%d\r\n", (int)(g_glo.frost * 1000 + 0.5f), (int)(g_glo.refr * 1000 + 0.5f), (int)(g_glo.rim * 1000 + 0.5f), (int)(g_glo.see * 1000 + 0.5f), (int)(g_glo.tinta * 1000 + 0.5f), g_glo.tint, g_glo.glint); fclose(f);      /* build 46d */      /* build 39: "lookgen=" - see first_look */
@@ -3774,11 +3788,13 @@ static void first_look(void) {
 }
 static void load_settings(void) {
     wchar_t p[MAX_PATH * 2], old[MAX_PATH] = L"", def_old[MAX_PATH]; char line[MAX_PATH * 4]; int have164 = 0; settings_file(p);
+    g_dx11 = 0;
     FILE *f = _wfopen(p, L"rb"); if (!f) return;
     while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n")] = 0;
         if (!strncmp(line, "gamedir=", 8) && line[8]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 8, -1, w, MAX_PATH) > 3 && w[1] == L':') wcscpy(old, w); }
         else if (!strncmp(line, "gamedir164=", 11) && line[11]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 11, -1, w, MAX_PATH) > 3 && w[1] == L':') { wcscpy(g_game, w); have164 = 1; } }
         else if (!strncmp(line, "oldasked=", 9)) g_old_asked = line[9] == '1';
+        else if (!strncmp(line, "graphicsapi=", 12)) g_dx11 = !strcmp(line + 12, "11");
         else if (!strncmp(line, "stayopen=", 9)) g_stay_open = line[9] == '1';
         else if (!strncmp(line, "animations=", 11)) g_anim_pref = line[11] != '0';
         else if (!strncmp(line, "lookgen=", 8)) g_look_gen = atoi(line + 8);
@@ -4380,6 +4396,14 @@ static void activate(HWND h, int it) {
     else if (it == HOT_GEAR) open_settings(h, 1);
     else if (it == HOT_SCLOSE) open_settings(h, 0);
     else if (it == HOT_LANG0 || it == HOT_LANG1) set_lang(h, it - HOT_LANG0);
+    else if (it == HOT_DX11 || it == HOT_DX12) {
+        if (InterlockedExchange(&g_dx11,it == HOT_DX11) != (it == HOT_DX11)) {
+            save_settings();
+            if (g_settings) touch_set(h);
+            else { touch_item(h,HOT_DX11); touch_item(h,HOT_DX12); }
+            kick();
+        }
+    }
     else if (it == HOT_SEC0 || it == HOT_SEC1) set_setsec(h, it - HOT_SEC0);
     else if (it == HOT_SEC2) set_setsec(h, 2);
     else if (it >= HOT_WAL0 && it <= HOT_WAL_LAST) { if (g_wall != it - HOT_WAL0) { g_wall = it - HOT_WAL0; save_settings(); kick(); touch(h); } }      /* build 46g */
@@ -4443,12 +4467,12 @@ static void on_wheel(HWND h, int x, int y, int delta) { if (!g_settings && in_re
    walk through the looks in the picker, Esc closes Settings. Without Tab, Enter and Space mean the main button as before. */
 static void focus_move(HWND h, int dir) {
     static const int main_list[] = { HOT_PLAY, HOT_CHANGE, HOT_GEAR, HOT_MIN, HOT_CLOSE }, set_list[] = { HOT_TOG1, HOT_TOG2, HOT_THEME, HOT_SFOLDER, HOT_SUNIN, HOT_SCLOSE };
-    static const int lo_main[] = { HOT_PLAY, HOT_CHANGE, HOT_ORIGINAL, HOT_PHOENIX, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE },
-                     lo_set[] = { HOT_SEC0, HOT_SEC1, HOT_LANG0, HOT_LANG1, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_REPAIR, HOT_SUNIN,
+    static const int lo_main[] = { HOT_PLAY, HOT_CHANGE, HOT_ORIGINAL, HOT_PHOENIX, HOT_DX11, HOT_DX12, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE },
+                     lo_set[] = { HOT_SEC0, HOT_SEC1, HOT_LANG0, HOT_LANG1, HOT_DX11, HOT_DX12, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_REPAIR, HOT_SUNIN,
                                   HOT_GRESET, HOT_GSTY0, HOT_GSTY0 + 1, HOT_GSTY0 + 2, HOT_GSTY0 + 3, HOT_GSTY0 + 4, HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL0 + 1, HOT_GSL0 + 2, HOT_GSL0 + 3, HOT_GTN0, HOT_GSL0 + 4, HOT_GGLINT,
                                   HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE };
     const int *list = g_settings ? set_list : main_list; int n = g_settings ? 6 : 5, at = -1, cur = g_focus;
-    if (IS_LOADER) { list = g_settings ? lo_set : lo_main; n = g_settings ? (int)(sizeof lo_set / sizeof lo_set[0]) : 12; }
+    if (IS_LOADER) { list = g_settings ? lo_set : lo_main; n = g_settings ? (int)(sizeof lo_set / sizeof lo_set[0]) : (int)(sizeof lo_main / sizeof lo_main[0]); }
     if (cur >= HOT_THEME && cur <= HOT_THEME_LAST) cur = HOT_THEME;
     if (cur >= HOT_GTN0 && cur <= HOT_GTN_LAST) cur = HOT_GTN0;
     if (g_kbd) for (int i = 0; i < n; i++) if (list[i] == cur) at = i;
@@ -4758,7 +4782,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if (InterlockedCompareExchange(&ph_busy,3,2)!=2) return 0;
         if (!ph_blocked((int)w) && g_state==ST_READY && (int)w==g_ph && !g_updating) {
             if (ph_problem) MessageBoxW(h,ph_problem,L"PSO Phoenix",MB_ICONWARNING);
-            else play_now((int)w);
+            else play_now((int)w,(int)l);
         }
         InterlockedExchange(&ph_busy,0);
         kick(); touch(h); return 0;     /* build 24: the update check after Play found nothing new */

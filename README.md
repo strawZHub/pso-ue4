@@ -1,6 +1,6 @@
 # PSO UE4 – client add-on & launcher
 
-**PSO Phoenix** is available from the Play tab. Select the Phoenix switch or press Ctrl+2. The original PSO UE4 option is temporarily unavailable. Before the first launch, copy the SaveGames folder under %LOCALAPPDATA%\ProSoccerOnline\Saved if you want to keep the previous team and kit saves. The first launch resets those slots.
+**PSO Phoenix** is available from the Play tab. Select Phoenix or press Ctrl+2. Choose **DX11** or **DX12** below Play. The launcher remembers the choice for your next start. DX12 is the default. The original PSO UE4 option is temporarily unavailable. Before the first launch, copy the SaveGames folder under %LOCALAPPDATA%\ProSoccerOnline\Saved if you want to keep the previous team and kit saves. The first launch resets those slots.
 
 Open-source parts of the **PSO UE4** private-server community for *Pro Soccer Online* (UE4 Beta 1.6.4).
 
@@ -9,7 +9,7 @@ This repository contains **only the player-side code**:
 | Folder | What it is |
 |---|---|
 | `addon/` | `xinput1_3.dll`: an add-on loaded by the game. It adds a dark **Moon** menu theme with an in-game Sun / Moon switch, coloured name tags and the scoreboard style, **goal effects** (visuals, sounds and a picker in the menu), a Goal Effects setting in Settings > Video, and keeps the launcher up to date. |
-| `launcher/` | `PSOLauncher.exe` (**build 48**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder; since build 37: looks to pick from in Settings; since build 39: a seventh look in the style of the game's own menus, which is the standard one; since build 40: it finds out by itself why it can't reach the server and gets around a broken DNS), starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
+| `launcher/` | `PSOLauncher.exe` (**build 49**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder; since build 37: looks to pick from in Settings; since build 39: a seventh look in the style of the game's own menus, which is the standard one; since build 40: it finds out by itself why it can't reach the server and gets around a broken DNS), starts the game, hides while you play and comes back when the game closes. **Download it from [Releases](../../releases).** |
 
 **Not included, on purpose:**
 - The game itself (executable, `.pak` files, art). *Pro Soccer Online* belongs to Skywall Studios. Get it on Steam.

@@ -112,21 +112,24 @@ static void lo_layout(void) {                                           /* build
         lo_part(2, L.eu2, 0, 1); lo_part(3, L.na, 0, 1); lo_part(4, L.srvrow, 0, 1);
     } else {                                                             /* Play: the hero (newest update, Play, Patch notes), then Today's widgets */
         int ra = cx + (cr - cx - gap) * 56 / 100, rb = ra + gap, r2 = bot - S(108), r1b = r2 - gap, r1 = r1b - S(136);
-        SetRect(&L.play, cx, S(186), cx + S(264), S(230));
-        SetRect(&L.nlink, L.play.right + S(12), S(186), L.play.right + S(12) + S(212), S(230));
-        SetRect(&L.status, cx, S(240), cr, S(276));
+        SetRect(&L.play, cx, S(151), cx + S(264), S(195));
+        SetRect(&L.nlink, L.play.right + S(12), S(151), L.play.right + S(12) + S(212), S(195));
+        for (int i=0;i<2;i++)
+            SetRect(&L.play_dx[i],cx+S(132*i),S(205),cx+S(132*(i+1)),S(243));
+        SetRect(&L.status, cx, S(246), cr, S(282));
         SetRect(&L.change, cr - S(92), L.status.top + S(2), cr, L.status.top + S(30));
         SetRect(&L.eu, cx, r1, ra, r1b); SetRect(&L.server, rb, r1, cr, r1b);
         SetRect(&L.friends, cx, r2, ra, bot); SetRect(&L.you, rb, r2, cr, bot);
         lo_part(2, L.eu, 0, 1); lo_part(3, L.server, 0, 1); lo_part(4, L.friends, 0, 1); lo_part(5, L.you, 0, 1);
-        lo_part(6, rc_make(cx, S(80), cr - cx, S(276) - S(80)), 0, 1);
+        lo_part(6, rc_make(cx, S(58), cr - cx, S(282) - S(58)), 0, 1);
         L.dlmask = 1u << 6;
     }
     {   int k = L.nparts; L.part[k] = rc_make(sb, ct - S(6), W - sb, H - ct + S(6)); L.norise |= 1u << k; L.nparts = k + 1; }      /* the whole page: only for fading from one page to the next */
-    {   int row = S(56), kh = S(24); SetRect(&L.set, cx, ct, cr, bot); L.srow = row;      /* Settings: General (language, two switches) and Game files */
-        lo_s1 = ct + kh; lo_s2 = lo_s1 + 3 * row + S(14) + kh;
-        {   int sw = S(180), sh = S(30), x = cr - S(16), y = lo_s1 + (row - sh) / 2; SetRect(&L.lang[0], x - sw, y, x - sw / 2, y + sh); SetRect(&L.lang[1], x - sw / 2, y, x, y + sh); }
-        for (int i = 0; i < 2; i++) { int y = lo_s1 + (i + 1) * row; SetRect(&L.tog[i], cr - S(16) - S(40), y + (row - S(22)) / 2, cr - S(16), y + (row + S(22)) / 2); }
+    {   int row = S(56), kh = S(24); SetRect(&L.set, cx, ct, cr, bot); L.srow = row;      /* Settings: General (language, graphics API, two switches) and Game files */
+        lo_s1 = ct + kh; lo_s2 = lo_s1 + 4 * row + S(14) + kh;
+        {   int sw = S(180), sh = S(30), x = cr - S(16), y = lo_s1 + (row - sh) / 2; SetRect(&L.lang[0], x - sw, y, x - sw / 2, y + sh); SetRect(&L.lang[1], x - sw / 2, y, x, y + sh);
+            for(int i=0;i<2;i++) { L.dx[i]=L.lang[i]; OffsetRect(&L.dx[i],0,row); } }
+        for (int i = 0; i < 2; i++) { int y = lo_s1 + (i + 2) * row; SetRect(&L.tog[i], cr - S(16) - S(40), y + (row - S(22)) / 2, cr - S(16), y + (row + S(22)) / 2); }
         { int bw = S(104), bh = S(30), x = cr - S(16);
           SetRect(&L.sfolder, x - bw, lo_s2 + (row - bh) / 2, x, lo_s2 + (row + bh) / 2);
           SetRect(&L.brepair, x - bw, lo_s2 + row + (row - bh) / 2, x, lo_s2 + row + (row + bh) / 2);
@@ -739,14 +742,14 @@ static void lo_play_page(HDC m, void *G, Surf *s, const View *v, const RECT *cli
         lo_kick(m, G, x, c.top + S(16), w, TR(L"YOU"));
         lo_kv(m, x, c.top + S(42), w, TR(L"Last played"), v->last);
         lo_kv(m, x, c.top + S(66), w, TR(L"Play time"), v->hours); }
-    {   RECT hr = rc_make(L.M, S(84), L.W - S(24) - L.M, S(92));       /* build 46e: the hero - the newest update's name, big, on the silk */
+    {   RECT hr = rc_make(L.M, S(58), L.W - S(24) - L.M, S(86));       /* build 46e: the hero - the newest update's name, big, on the silk */
         if (hits(&hr, clip)) { wchar_t t[200] = L"", sub[96];
             EnterCriticalSection(&g_cs); if (g_notes) { const wchar_t *q = g_notes; int k = 0; while (*q && *q != L'\n' && *q != L'\r' && k < 199) t[k++] = *q++; t[k] = 0; } LeaveCriticalSection(&g_cs);
             if (v->ver) swprintf(sub, 96, TR(L"Game 1.6.4  \x2022  version %d"), v->ver); else wcscpy(sub, L"Pro Soccer Online 1.6.4");
             gflush(G);
-            text(m, lo_f_kick, CR(0xDADAE0), hr.left, S(86), hr.right - hr.left, S(16), TR(L"LATEST UPDATE"), DT_SINGLELINE | DT_VCENTER);
-            text(m, lo_f_hero, CR(0xFFFFFF), hr.left, S(104), hr.right - hr.left, S(42), g_ph ? L"PSO Phoenix" : t[0] ? t : L"Pro Soccer Online", DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            text(m, lo_f_hsub, CR(0xE4E4EA), hr.left, S(148), hr.right - hr.left, S(22), sub, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS); } }
+            text(m, lo_f_kick, CR(0xDADAE0), hr.left, S(60), hr.right - hr.left, S(16), TR(L"LATEST UPDATE"), DT_SINGLELINE | DT_VCENTER);
+            text(m, lo_f_hero, CR(0xFFFFFF), hr.left, S(76), hr.right - hr.left, S(42), g_ph ? L"PSO Phoenix" : t[0] ? t : L"Pro Soccer Online", DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            text(m, lo_f_hsub, CR(0xE4E4EA), hr.left, S(119), hr.right - hr.left, S(22), sub, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS); } }
     if (!IsRectEmpty(&L.nlink) && hits(&L.nlink,clip)) {
         for (int i=0; i<2; i++) {
             RECT c=L.nlink; int id=i?HOT_PHOENIX:HOT_ORIGINAL;
@@ -761,6 +764,27 @@ static void lo_play_page(HDC m, void *G, Surf *s, const View *v, const RECT *cli
         }
     }
     {   RECT tr = rc_make(L.M, L.eu.top - S(32), S(240), S(26)); if (hits(&tr, clip)) { gflush(G); text(m, lo_f_h2, CR(0xFFFFFF), tr.left, tr.top, tr.right - tr.left, tr.bottom - tr.top, TR(L"Today"), DT_SINGLELINE | DT_VCENTER); } }
+    RECT api={L.play.left,L.play_dx[0].top,L.play.right,L.play_dx[0].bottom};
+    if (hits(&api,clip)) {
+        int width=api.right-api.left, height=api.bottom-api.top;
+        g_rr(G,api.left,api.top,width,height,SF(19),AC(.65f,0x090A10));
+        g_rr_line(G,api.left,api.top,width,height,SF(19),AC(.29f,0xFFFFFF),lo_px());
+        for(int i=0;i<2;i++){
+            RECT c=L.play_dx[i]; int id=HOT_DX11+i, active=i==dx_index();
+            uint32_t ink=active && !g_ph ? 0x151519 : 0xFFFFFF;
+            if(i)c.right-=S(4); else c.left+=S(4);
+            InflateRect(&c,0,-S(4));
+            g_rr(G,c.left,c.top,c.right-c.left,c.bottom-c.top,SF(15),AC(active?1.f:.15f*av_hot[id],active && g_ph ? 0xDF321E:0xF4F5FA));
+            if(active){
+                float x=(c.left+c.right)*.5f-SF(29), y=(c.top+c.bottom)*.5f;
+                g_seg(G,x,y,x+SF(3),y+SF(3),AC(1,ink),SF(2),1);
+                g_seg(G,x+SF(3),y+SF(3),x+SF(10),y-SF(4),AC(1,ink),SF(2),1);
+            }
+            gflush(G);
+            text(m,lo_f_row,CR(ink),c.left+(active?S(8):0),c.top,c.right-c.left,c.bottom-c.top,dx_names[i],DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            lo_focus(G,c,SF(15),av_foc[id]);
+        }
+    }
     if (hits(&L.status, clip) || hits(&L.play, clip)) { lo_status(m, G, v); lo_playbtn(m, G, s, v); }
 }
 
@@ -899,7 +923,7 @@ static void lo_set_glass(Surf *s) {
         return; }
     if (g_wallpx_ro) sf_from(s, g_wallpx_ro, r, 0, 0, 1.0f);             /* the bare wall: the page under the cards doesn't show through */
     lg_ns = 0;
-    if (!g_setsec) { RECT p1 = { c.left, lo_s1, c.right, lo_s1 + 3 * row }, p2 = { c.left, lo_s2, c.right, lo_s2 + 3 * row };
+    if (!g_setsec) { RECT p1 = { c.left, lo_s1, c.right, lo_s1 + 4 * row }, p2 = { c.left, lo_s2, c.right, lo_s2 + 3 * row };
         lo_panel(s, p1, SF(14), lg_ps, &lg_ns, 8); lo_panel(s, p2, SF(14), lg_ps, &lg_ns, 8); }
     else { RECT p = { c.left, lo_g1, c.right, lo_g1 + 7 * lo_grh }; lo_panel(s, p, SF(14), lg_ps, &lg_ns, 8);
         for (int i = 0; i < LG_NSTY; i++) lo_panel(s, L.gsty[i], SF(14), lg_ps, &lg_ns, 8); }
@@ -957,11 +981,13 @@ static void lo_settings(HDC m, void *G, Surf *s) {
     RECT c = L.set; View v; view_get(&v); int row = L.srow, kh = S(24);
     lo_set_glass(s);
     if (g_setsec) { lo_settings_glass(m, G, s); return; }
-    for (int k = 0; k < 2; k++) { int t0 = k ? lo_s2 : lo_s1; for (int i = 1; i < 3; i++) g_rect(G, (float)(c.left + S(16)), (float)(t0 + i * row), (float)(c.right - c.left - S(32)), lo_px(), AC(0.06f, 0xFFFFFF)); }
+    for (int k = 0; k < 2; k++) { int t0 = k ? lo_s2 : lo_s1; for (int i = 1; i < (k ? 3 : 4); i++) g_rect(G, (float)(c.left + S(16)), (float)(t0 + i * row), (float)(c.right - c.left - S(32)), lo_px(), AC(0.06f, 0xFFFFFF)); }
     lo_kick(m, G, c.left + S(2), lo_s1 - kh + S(2), S(300), TR(L"GENERAL"));
     lo_kick(m, G, c.left + S(2), lo_s2 - kh + S(2), S(300), TR(L"GAME FILES"));
     lo_srow(m, G, lo_s1, row, 8, AC(1, LO_SOFT), L.lang[0].left, TR(L"Language"), TR(L"The launcher's language"), 0); lo_seg(m, G);
-    for (int i = 0; i < 2; i++) { lo_srow(m, G, lo_s1 + (i + 1) * row, row, i ? 10 : 9, AC(1, LO_SOFT), L.tog[i].left, TR(SET_T[i]), TR(SET_S[i]), 0);
+    lo_srow(m, G, lo_s1 + row, row, 16, AC(1, LO_SOFT), L.dx[0].left, TR(L"Graphics API"), TR(L"Applies the next time you start Phoenix"), 0);
+    lo_seg2(m, G, L.dx, dx_names, dx_index(), HOT_DX11);
+    for (int i = 0; i < 2; i++) { lo_srow(m, G, lo_s1 + (i + 2) * row, row, i ? 10 : 9, AC(1, LO_SOFT), L.tog[i].left, TR(SET_T[i]), TR(SET_S[i]), 0);
         lo_toggle(G, L.tog[i], av_tog[i], i ? HOT_TOG2 : HOT_TOG1); gflush(G); }
     lo_srow(m, G, lo_s2, row, 11, AC(1, LO_SOFT), L.sfolder.left, TR(L"Game folder"), g_game, 1);
     lo_button(m, G, L.sfolder, TR(L"Open"), v.have_dir, HOT_SFOLDER, 0);
