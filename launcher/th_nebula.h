@@ -455,12 +455,12 @@ static void nb_backdrop(HDC m, void *G, Surf *s, int phase) {
 
 /* ---- the title bar */
 static void nb_title(HDC m, void *G) {
-    RECT lr = L.logo; int lg = lr.right - lr.left, sp = S(1), tx = lr.right + S(11), h = L.title.bottom - L.title.top, w1 = text_w_sp(m, nb_f_title, L"PSO UE4", sp);
+    RECT lr = L.logo; int lg = lr.right - lr.left, sp = S(1), tx = lr.right + S(11), h = L.title.bottom - L.title.top, w1 = text_w_sp(m, nb_f_title, L"PSO Phoenix", sp);
     EnterCriticalSection(&g_imgcs);
     if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
     LeaveCriticalSection(&g_imgcs);
     gflush(G);
-    text_sp(m, nb_f_title, CR(NB_INK), tx, L.title.top, w1 + S(8), h, L"PSO UE4", DT_SINGLELINE | DT_VCENTER, sp);
+    text_sp(m, nb_f_title, CR(NB_INK), tx, L.title.top, w1 + S(8), h, L"PSO Phoenix", DT_SINGLELINE | DT_VCENTER, sp);
     text_sp(m, nb_f_title, CR(NB_LBL), tx + w1 + S(6), L.title.top, S(130), h, L"LAUNCHER", DT_SINGLELINE | DT_VCENTER, sp);
 }
 static void nb_winbtn(void *G, RECT r, int id, int kind) {              /* 0 settings, 1 minimise, 2 close, 3 close (of the Settings card) */

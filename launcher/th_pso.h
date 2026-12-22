@@ -243,8 +243,8 @@ static void ps_rise(Surf *f, const uint32_t *ui, const uint32_t *wall, int k, in
 static void ps_title(HDC m, void *G) {
     RECT t = L.title; int lg = S(22), lx = t.left + S(12), ly = (t.top + t.bottom - lg) / 2, tx = lx + lg + S(10), h = t.bottom - t.top, w1;
     EnterCriticalSection(&g_imgcs); if (g_logo) GdipDrawImageRectRectI(G, g_logo, lx, ly, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL); LeaveCriticalSection(&g_imgcs);      /* (as it is: white, with the ball's patches) */
-    gflush(G); w1 = text_w(m, ps_f_bar, L"PSO UE4 ");
-    text(m, ps_f_bar, CR(PS_SIGN), tx, t.top, w1 + S(4), h, L"PSO UE4", DT_SINGLELINE | DT_VCENTER);
+    gflush(G); w1 = text_w(m, ps_f_bar, L"PSO Phoenix ");
+    text(m, ps_f_bar, CR(PS_SIGN), tx, t.top, w1 + S(4), h, L"PSO Phoenix", DT_SINGLELINE | DT_VCENTER);
     text(m, ps_f_bar, CR(PS_DIM), tx + w1, t.top, S(120), h, L"Launcher", DT_SINGLELINE | DT_VCENTER);
 }
 static void ps_winbtn(void *G, RECT r, int id, int kind) {              /* 0 settings, 1 minimise, 2 close */

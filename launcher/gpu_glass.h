@@ -5,7 +5,6 @@
    If the card can't be used (no Direct3D 11, no DirectComposition, a shader that doesn't compile) the launcher draws as 46f. */
 
 #include "font_inter.h"
-#include "gpu_icon.h"
 
 #define GREL(p) do { if (p) { ((IUnknown *)(p))->lpVtbl->Release((IUnknown *)(p)); (p) = NULL; } } while (0)
 #define GPI 3.14159265f
@@ -340,7 +339,6 @@ static IDWriteTypography *gd_tnum; static IDWriteRenderingParams *gd_trp;
 static ID3D11Texture2D *gd_scr; static ID2D1RenderTarget *gd_rt; static ID2D1SolidColorBrush *gd_sb; static int gd_scw, gd_sch;
 static int gd_W, gd_H, gd_warp; static float gd_RS = 1;
 static GgT gt_A, gt_B, gt_BG, gt_P1, gt_D[6], gt_L2, gt_LI, gt_H4, gt_H3, gt_H2, gt_HE; static int gt_on, gt_new;   /* BG: the silk, kept; P1: the first glass, kept */
-static void *gg_icon;                                                   /* the PSO UE4 logo (icon.png of the concept) */
 
 static HMODULE gd_lib(const wchar_t *n) { return LoadLibraryExW(n, NULL, 0x00000800 /* LOAD_LIBRARY_SEARCH_SYSTEM32 */); }
 static ID3DBlob *gd_cc(const char *entry, const char *target) {

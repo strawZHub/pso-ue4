@@ -182,12 +182,12 @@ static void fl_backdrop(HDC m, void *G, Surf *s, int phase) {
 
 /* ---- the title bar */
 static void fl_title(HDC m, void *G) {
-    RECT lr = L.logo; int lg = lr.right - lr.left, sp = S(2), tx = lr.right + S(11), h = L.title.bottom - L.title.top, w1 = text_w_sp(m, fl_f_title, L"PSO UE4", sp);
+    RECT lr = L.logo; int lg = lr.right - lr.left, sp = S(2), tx = lr.right + S(11), h = L.title.bottom - L.title.top, w1 = text_w_sp(m, fl_f_title, L"PSO Phoenix", sp);
     EnterCriticalSection(&g_imgcs);
     if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
     LeaveCriticalSection(&g_imgcs);
     gflush(G);
-    text_sp(m, fl_f_title, CR(0xFFFFFF), tx, L.title.top, w1 + S(8), h, L"PSO UE4", DT_SINGLELINE | DT_VCENTER, sp);
+    text_sp(m, fl_f_title, CR(0xFFFFFF), tx, L.title.top, w1 + S(8), h, L"PSO Phoenix", DT_SINGLELINE | DT_VCENTER, sp);
     text_sp(m, fl_f_title, CR(FL_LBL), tx + w1 + S(9), L.title.top, S(130), h, L"LAUNCHER", DT_SINGLELINE | DT_VCENTER, sp);
 }
 static void fl_winbtn(void *G, RECT r, int id, int kind) {              /* 0 settings, 1 minimise, 2 close */

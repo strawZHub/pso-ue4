@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 50          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 51          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -128,25 +128,7 @@ static const wchar_t *const dx_names[2] = { L"DX11", L"DX12" };
 static int dx_index(void) { return g_dx11 ? 0 : 1; }
 static int g_stay_open;               /* 1 = the launcher stays on screen while the game runs (0 = it hides and comes back afterwards) */
 static int g_anim_pref = 1;           /* 1 = opening, closing and the moving background */
-/* Local dual-client build. Never rewrite the public launcher's wallpaper or game folder to select a client. */
-static volatile LONG g_ph;
-/* Temporary edition availability. Restore 0 to use both clients and the previous preference. */
-#define PH_ORIGINAL_PAUSED 1
-static int ph_blocked(int edition) { return PH_ORIGINAL_PAUSED && !edition; }
-
 static volatile LONG ph_busy;
-static void ph_pref(int save) {
-    if (PH_ORIGINAL_PAUSED) {
-        if (!save) g_ph=0;
-        return; /* Always show the selector first. Leave the saved choice intact. */
-    }
-    wchar_t path[MAX_PATH*2];
-    swprintf(path, MAX_PATH*2, L"%ls\\phoenix-choice.txt", g_base);
-    FILE *f = _wfopen(path, save ? L"wb" : L"rb");
-    if (!save) g_ph = f && fgetc(f)=='1';
-    else if (f) fputc(g_ph?'1':'0',f);
-    if (f) fclose(f);
-}
 static int g_theme;                   /* build 34: which look (index into THEMES, 0 = Classic) */
 static int g_sys_motion = 1;          /* Windows' own "show animations" switch */
 static volatile int g_updating;       /* a newer launcher is being put in place: nothing else may start */
@@ -164,10 +146,10 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"it is inside the Windows folder", L"Windows klasörünün içinde" },
     { L"the launcher's own settings are kept in it", L"başlatıcının kendi ayarları içinde duruyor" },
     { L"Can't make a secure connection to the server (its certificate couldn't be verified). Nothing is downloaded until it can. Press Retry.", L"Sunucuyla güvenli bağlantı kurulamıyor (sertifikası doğrulanamadı). Bağlantı kurulana kadar hiçbir şey indirilmez. Tekrar Dene'ye bas." },
-    { L"Your antivirus, firewall or internet provider is blocking the PSO UE4 server. Allow PSOLauncher.exe in your antivirus and firewall, then press Retry. (error %lu)", L"Antivirüsün, güvenlik duvarın veya internet sağlayıcın PSO UE4 sunucusunu engelliyor. Antivirüste ve güvenlik duvarında PSOLauncher.exe'ye izin ver, sonra Tekrar Dene'ye bas. (hata %lu)" },
+    { L"Your antivirus, firewall or internet provider is blocking the PSO Phoenix server. Allow PSOLauncher.exe in your antivirus and firewall, then press Retry. (error %lu)", L"Antivirüsün, güvenlik duvarın veya internet sağlayıcın PSO Phoenix sunucusunu engelliyor. Antivirüste ve güvenlik duvarında PSOLauncher.exe'ye izin ver, sonra Tekrar Dene'ye bas. (hata %lu)" },
     { L"Your antivirus or firewall is blocking the launcher. Allow PSOLauncher.exe in it, then press Retry. (error %lu)", L"Antivirüsün veya güvenlik duvarın başlatıcıyı engelliyor. PSOLauncher.exe'ye izin ver, sonra Tekrar Dene'ye bas. (hata %lu)" },
     { L"No internet connection. Check your connection, then press Retry.", L"İnternet bağlantısı yok. Bağlantını kontrol et, sonra Tekrar Dene'ye bas." },
-    { L"The PSO UE4 server answered with an error (%lu). This is not your internet connection. Press Retry in a minute.", L"PSO UE4 sunucusu bir hatayla yanıt verdi (%lu). Sorun senin internetinde değil. Bir dakika sonra Tekrar Dene'ye bas." },
+    { L"The PSO Phoenix server answered with an error (%lu). This is not your internet connection. Press Retry in a minute.", L"PSO Phoenix sunucusu bir hatayla yanıt verdi (%lu). Sorun senin internetinde değil. Bir dakika sonra Tekrar Dene'ye bas." },
     { L"The server isn't set up for Pro Soccer Online 1.6.4 yet. Retrying automatically...", L"Sunucu henüz Pro Soccer Online 1.6.4 için hazır değil. Otomatik olarak tekrar deneniyor..." },
     { L"The server sent an unexpected answer. Press Retry.", L"Sunucu beklenmeyen bir yanıt gönderdi. Tekrar Dene'ye bas." },
     { L"This update isn't approved by strawZ yet, so it isn't downloaded (that keeps your PC safe). Trying again in a minute...", L"Bu güncelleme henüz strawZ tarafından onaylanmadı, bu yüzden indirilmiyor (bu, bilgisayarını güvende tutar). Bir dakika sonra tekrar denenecek..." },
@@ -226,7 +208,7 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"Today", L"Bugün" },
     { L"Yesterday", L"Dün" },
     { L"Never", L"Hiç" },
-    { L"Windows on this PC can't find the PSO UE4 server. That is a DNS problem, usually the internet provider's.\n\nThe launcher got around it, but the game can't.\n\nSet this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\nYou can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic.", L"Bu bilgisayardaki Windows PSO UE4 sunucusunu bulamıyor. Bu bir DNS sorunu, genelde internet sağlayıcısından kaynaklanır.\n\nBaşlatıcı bunu aştı ama oyun aşamaz.\n\nOyunun bağlanabilmesi için bu bilgisayarın DNS'i Cloudflare (1.1.1.1) olarak ayarlansın mı? Windows bir kez izin isteyecek.\n\nBunu istediğin zaman geri alabilirsin: Windows Ayarları > Ağ ve internet > bağlantın > DNS sunucusu ataması > Otomatik." },
+    { L"Windows on this PC can't find the PSO Phoenix server. That is a DNS problem, usually the internet provider's.\n\nThe launcher got around it, but the game can't.\n\nSet this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\nYou can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic.", L"Bu bilgisayardaki Windows PSO Phoenix sunucusunu bulamıyor. Bu bir DNS sorunu, genelde internet sağlayıcısından kaynaklanır.\n\nBaşlatıcı bunu aştı ama oyun aşamaz.\n\nOyunun bağlanabilmesi için bu bilgisayarın DNS'i Cloudflare (1.1.1.1) olarak ayarlansın mı? Windows bir kez izin isteyecek.\n\nBunu istediğin zaman geri alabilirsin: Windows Ayarları > Ağ ve internet > bağlantın > DNS sunucusu ataması > Otomatik." },
     { L"The launcher couldn't fix the DNS by itself.\n\nYou can set it by hand: Windows Settings > Network & internet > your connection > DNS server assignment > Manual > IPv4 > 1.1.1.1", L"Başlatıcı DNS'i kendisi düzeltemedi.\n\nElle ayarlayabilirsin: Windows Ayarları > Ağ ve internet > bağlantın > DNS sunucusu ataması > El ile > IPv4 > 1.1.1.1" },
     { L"Steam isn't running.\n\nYes  -  open Steam (then press Play again when it's ready)\nNo  -  play without Steam (Mac or Linux without Steam: GameHub, CrossOver, Wine)", L"Steam çalışmıyor.\n\nEvet (Yes)  -  Steam'i aç (hazır olunca tekrar Oyna'ya bas)\nHayır (No)  -  Steam olmadan oyna (Steam'siz Mac veya Linux: GameHub, CrossOver, Wine)" },
     { L"Could not start the game. Restart the launcher to repair the files.", L"Oyun başlatılamadı. Dosyaları onarmak için başlatıcıyı yeniden başlat." },
@@ -303,7 +285,7 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"Installs to %ls", L"Kurulum yeri: %ls" },
     { L"Change", L"Değiştir" },
     { L"Game 1.6.4  \x2022  version %d", L"Oyun 1.6.4  \x2022  sürüm %d" },
-    { L"WHAT'S NEW IN PSO UE4", L"PSO UE4'TE YENİLER" },
+    { L"WHAT'S NEW IN PSO PHOENIX", L"PSO PHOENIX'TE YENİLER" },
     { L"Version %d", L"Sürüm %d" },
     { L"Loading...", L"Yükleniyor..." },
     { L"They show up here with the next update.", L"Bir sonraki güncellemeyle burada görünür." },
@@ -373,7 +355,7 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"A glint runs along the edge under the pointer", L"İmlecin altındaki kenarda bir parıltı gezer" },
     { L"In PSO now", L"Şu an PSO’da" },
     { L"Online  \x2022  %d h", L"Çevrimiçi  \x2022  %d sa" },
-    { L"Opens the PSO UE4 Discord in your browser", L"PSO UE4 Discord'u tarayıcında açılır" },
+    { L"Opens the PSO Phoenix Discord in your browser", L"PSO Phoenix Discord'u tarayıcında açılır" },
     { L"Opens the Ballers League Discord in your browser", L"Ballers League Discord'u tarayıcında açılır" },
     { L"Opens the game folder", L"Oyun klasörü açılır" },
     { L"Repair starts checking every game file", L"Onarım her oyun dosyasını kontrol etmeye başlar" },
@@ -383,7 +365,14 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"psoac.dll download failed. Press Retry.", L"psoac.dll indirilemedi. Tekrar Dene'ye bas." },
     { L"psoac.dll is in use (%lu). Close the game and retry.", L"psoac.dll kullanımda (%lu). Oyunu kapatıp tekrar dene." },
     { L"psoac.dll needs disk space. Free space and retry.", L"psoac.dll için diskte yer açıp tekrar dene." },
-    { L"Checking psoac.dll...", L"psoac.dll kontrol ediliyor..." }
+    { L"Checking psoac.dll...", L"psoac.dll kontrol ediliyor..." },
+    { L"Checking Phoenix...", L"Phoenix kontrol ediliyor..." },
+    { L"Phoenix needs the current signed game update. Check for updates and try again.", L"Phoenix için güncel imzalı oyun güncellemesi gerekiyor. Güncellemeleri kontrol edip tekrar dene." },
+    { L"Phoenix files are missing or have changed. Repair the game and try again.", L"Phoenix dosyaları eksik ya da değişmiş. Oyunu onarıp tekrar dene." },
+    { L"Repair the game to restore the current verified psoac.dll.", L"Doğrulanmış güncel psoac.dll dosyasını geri yüklemek için oyunu onar." },
+    { L"Could not start Phoenix. Repair the game files and try again.", L"Phoenix başlatılamadı. Oyun dosyalarını onarıp tekrar dene." },
+    { L"Close the game and check access to your team saves before trying again.", L"Oyunu kapat, takım kayıtlarına erişimin olduğunu kontrol et ve tekrar dene." },
+    { L"The connection dropped while loading the file list. Trying again...", L"Dosya listesi yüklenirken bağlantı koptu. Tekrar deneniyor..." }
 };
 static const wchar_t *TR(const wchar_t *s) {
     if (!g_lang || !s || !*s) return s;
@@ -506,21 +495,30 @@ static int doh_lookup(const wchar_t *host, wchar_t *ip) {
     }
     return reached;
 }
-/* whole response into a malloc'd, NUL-terminated buffer */
+/* whole response into a malloc'd, NUL-terminated buffer. build 51: an answer that was cut off on the way is not an answer:
+   it is asked for again (three times in all), and then this returns NULL with the reason in g_net_err */
 static char *http_get(const wchar_t *path, DWORD *code) {
-    HINTERNET r = open_req(path, 0);
-    if (!r) return NULL;
-    *code = status_code(r);
-    size_t cap = 1 << 16, n = 0; char *buf = malloc(cap);
-    for (;;) {
-        DWORD got = 0;
-        if (n + 65536 + 1 > cap) { cap *= 2; buf = realloc(buf, cap); }
-        if (!WinHttpReadData(r, buf + n, 65536, &got) || !got) break;
-        n += got;
+    for (int go = 0; go < 3; go++) {
+        if (go) Sleep(400 * go);
+        HINTERNET r = open_req(path, 0);
+        if (!r) return NULL;
+        *code = status_code(r);
+        DWORD cl = 0, sz = sizeof cl, err = 0; int sized = WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, NULL, &cl, &sz, NULL) != 0;
+        size_t cap = 1 << 16, n = 0; char *buf = malloc(cap);
+        while (buf) {
+            DWORD got = 0;
+            if (n + 65536 + 1 > cap) { char *more = realloc(buf, cap * 2); if (!more) { free(buf); buf = NULL; break; } buf = more; cap *= 2; }
+            if (!WinHttpReadData(r, buf + n, 65536, &got)) { err = GetLastError(); if (!err) err = ERROR_WINHTTP_CONNECTION_ERROR; break; }
+            if (!got) break;
+            n += got;
+        }
+        WinHttpCloseHandle(r);
+        if (!buf) { g_net_err = ERROR_NOT_ENOUGH_MEMORY; return NULL; }
+        if (!err && sized && n != cl) err = ERROR_WINHTTP_CONNECTION_ERROR;      /* fewer bytes than the server announced */
+        if (!err) { buf[n] = 0; return buf; }
+        free(buf); g_net_err = err;
     }
-    buf[n] = 0;
-    WinHttpCloseHandle(r);
-    return buf;
+    return NULL;
 }
 
 /* ------------------------------------------------------------ tiny JSON helpers (server output is simple) */
@@ -1542,11 +1540,11 @@ static void dns_offer(void) {
     wchar_t me[MAX_PATH]; SHELLEXECUTEINFOW se; DWORD ec = 1; int ok = 0;
     if (asked) return;
     asked = 1;
-    if (MessageBoxW(g_wnd, TR(L"Windows on this PC can't find the PSO UE4 server. That is a DNS problem, usually the internet provider's.\n\n"
+    if (MessageBoxW(g_wnd, TR(L"Windows on this PC can't find the PSO Phoenix server. That is a DNS problem, usually the internet provider's.\n\n"
                            L"The launcher got around it, but the game can't.\n\n"
                            L"Set this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\n"
                            L"You can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic."),
-                    L"PSO UE4 Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES) { llog("DNS question: No"); return; }
+                    L"PSO Phoenix Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES) { llog("DNS question: No"); return; }
     memset(&se, 0, sizeof se); se.cbSize = sizeof se; se.fMask = SEE_MASK_NOCLOSEPROCESS; se.hwnd = g_wnd; se.lpVerb = L"runas"; se.lpParameters = L"--setdns"; se.nShow = SW_HIDE;
     if (!GetModuleFileNameW(NULL, me, MAX_PATH)) return;
     se.lpFile = me;
@@ -1560,7 +1558,7 @@ static void dns_offer(void) {
     }
     llog("DNS question: Yes -> setting it %s (code %lu); Windows %s the server by itself now", ec ? "failed" : "done", ec, ok ? "finds" : "still doesn't find");
     if (!ok) MessageBoxW(g_wnd, TR(L"The launcher couldn't fix the DNS by itself.\n\nYou can set it by hand: Windows Settings > Network & internet > your connection > DNS server assignment > Manual > IPv4 > 1.1.1.1"),
-                         L"PSO UE4 Launcher", MB_ICONINFORMATION);
+                         L"PSO Phoenix Launcher", MB_ICONINFORMATION);
 }
 /* /launcher/info got no answer (connection error e0). Returns the answer when the DNS-over-HTTPS route gets through
    (the player sees no error), else NULL with the offline text saying what is wrong. */
@@ -1596,7 +1594,7 @@ static char *offline_check(DWORD e0, DWORD *code) {
     if (tls_error(e0))
         set_status(ST_OFFLINE, L"Can't make a secure connection to the server (its certificate couldn't be verified). Nothing is downloaded until it can. Press Retry.");
     else if (others)
-        set_status(ST_OFFLINE, L"Your antivirus, firewall or internet provider is blocking the PSO UE4 server. Allow PSOLauncher.exe in your antivirus and firewall, then press Retry. (error %lu)", e0);
+        set_status(ST_OFFLINE, L"Your antivirus, firewall or internet provider is blocking the PSO Phoenix server. Allow PSOLauncher.exe in your antivirus and firewall, then press Retry. (error %lu)", e0);
     else if (on == 1 || (on < 0 && e0 != 12007))
         set_status(ST_OFFLINE, L"Your antivirus or firewall is blocking the launcher. Allow PSOLauncher.exe in it, then press Retry. (error %lu)", e0);
     else
@@ -1648,7 +1646,7 @@ static DWORD WINAPI worker(LPVOID u) {
             free(info); info = NULL;
             if (answered) {                                          /* the server (or Cloudflare in front of it) answered with an error */
                 llog("the server answered /launcher/info with error %lu", code);
-                set_status(ST_OFFLINE, L"The PSO UE4 server answered with an error (%lu). This is not your internet connection. Press Retry in a minute.", code);
+                set_status(ST_OFFLINE, L"The PSO Phoenix server answered with an error (%lu). This is not your internet connection. Press Retry in a minute.", code);
             } else info = offline_check(e0, &code);
             if (!info) { g_online = 0; wait_click(30); continue; }
         }
@@ -1676,13 +1674,16 @@ static DWORD WINAPI worker(LPVOID u) {
         EnterCriticalSection(&g_gamecs);         /* build 34: from here the file list and the game folder are the worker's (see g_gamecs) ... */
         char *man = http_get(L"/launcher/manifest4", &code);         /* build 36: the 1.6.4 list */
         if (!man || code != 200 || !parse_manifest(man)) {
+            int cut = !man; if (cut) { code = 0; llog("file list: the answer was cut off or never came (error %lu)", g_net_err); }
             free(man);
             if (code == 503)
                 set_status(ST_WAITING, L"The server is preparing the game files (the first start after an update can take a few minutes). Retrying automatically...");
+            else if (cut)
+                set_status(ST_WAITING, L"The connection dropped while loading the file list. Trying again...");
             else
                 set_status(ST_OFFLINE, L"The server sent an unexpected answer. Press Retry.");
             LeaveCriticalSection(&g_gamecs);
-            wait_click(code == 503 ? 15 : 0);
+            wait_click(code == 503 || cut ? 15 : 0);
             continue;
         }
         free(man);
@@ -1878,9 +1879,8 @@ static void start_monitor(void) {
     g_monitoring = 1;
     CloseHandle(CreateThread(NULL, 0, monitor, NULL, 0, NULL));
 }
-static void play_now(int edition,int dx11);
+static void play_now(int dx11);
 static void play(void) {                          /* build 24: Play looks for an update first (the worker answers with WM_PLAY_NOW or an update) */
-    if (ph_blocked(g_ph)) return;
     if (g_state == ST_READY && !game_running() && !g_monitoring) {
         InterlockedExchange(&g_play_pending, 1); set_status(ST_CHECKING, L"Looking for updates..."); InterlockedExchange(&g_recheck, 1); return; }
     if (game_running() && !g_monitoring) start_monitor();
@@ -1907,31 +1907,26 @@ static int ac_before_play(void) {
     LeaveCriticalSection(&g_gamecs);
     return !err;
 }
-static void play_now(int edition,int dx11) {
-    if (ph_blocked(edition) || edition!=g_ph) return;
+static void play_now(int dx11) {
     fr_let_go();                                  /* build 46: the friends list lets go of Steam before the game starts */
     if (game_running()) { if (!g_stay_open) ShowWindow(g_wnd, SW_HIDE); start_monitor(); return; }
     if (!steam_running()) {
         int a = MessageBoxW(g_wnd, TR(L"Steam isn't running.\n\n"
                                    L"Yes  -  open Steam (then press Play again when it's ready)\n"
                                    L"No  -  play without Steam (Mac or Linux without Steam: GameHub, CrossOver, Wine)"),
-                            L"PSO UE4 Launcher", MB_YESNOCANCEL | MB_ICONQUESTION);
+                            L"PSO Phoenix Launcher", MB_YESNOCANCEL | MB_ICONQUESTION);
         if (a == IDYES) { ShellExecuteW(NULL, L"open", L"steam://open/main", NULL, NULL, SW_SHOWNORMAL); return; }
         if (a != IDNO) return;
     }
-    if (edition!=g_ph || g_updating || !ac_before_play()) return;
+    if (g_updating || !ac_before_play()) return;
     wchar_t exe[MAX_PATH * 2];
     wchar_t cmd[PH_CMD_CAP];
-    const wchar_t *dir=client_path(edition,dx11,exe);
-    if (!team_kit_before_play(dir)) { MessageBoxW(g_wnd,L"Close the game and check access to your team saves before trying again.",L"Team Customization",MB_ICONERROR); return; }
+    const wchar_t *dir=client_path(dx11,exe);
+    if (!team_kit_before_play(dir)) { MessageBoxW(g_wnd,TR(L"Close the game and check access to your team saves before trying again."),L"Team Customization",MB_ICONERROR); return; }
     STARTUPINFOW si = { sizeof si }; PROCESS_INFORMATION pi;
-    if (edition) si.dwFlags = STARTF_FORCEOFFFEEDBACK;
-    if (!CreateProcessW(exe, ph_command(edition,dx11,exe,cmd), NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
-        if (edition) {
-            MessageBoxW(g_wnd,L"Could not start Phoenix. Repair the game files and try again.",L"PSO Phoenix",MB_ICONERROR);
-            return;
-        }
-        MessageBoxW(g_wnd, TR(L"Could not start the game. Restart the launcher to repair the files."), L"PSO UE4 Launcher", MB_ICONERROR);
+    si.dwFlags = STARTF_FORCEOFFFEEDBACK;
+    if (!CreateProcessW(exe, ph_command(dx11,exe,cmd), NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
+        MessageBoxW(g_wnd,TR(L"Could not start Phoenix. Repair the game files and try again."),L"PSO Phoenix",MB_ICONERROR);
         return;
     }
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
@@ -2143,7 +2138,7 @@ typedef struct {
 static const Skin SK_PSO, SK_FLOOD, SK_AURORA, SK_DUSK, SK_ABYSS, SK_NEBULA, SK_SAYO, SK_LOADER;
 enum { T_PSO, T_FLOOD, T_AURORA, T_DUSK, T_ABYSS, T_NEBULA, T_SAYO, T_LOADER };
 static const Theme THEMES[NTHEMES] = {
-    { "pso", L"PSO UE4", L"The look of the game itself", 0x1A1A1D, 0xFFFFFF, 0xA6A6AE, 0x000000, 0.62f, { NULL, NULL }, &SK_PSO },
+    { "pso", L"PSO Phoenix", L"The look of the game itself", 0x1A1A1D, 0xFFFFFF, 0xA6A6AE, 0x000000, 0.62f, { NULL, NULL }, &SK_PSO },
     { "floodlight", L"Floodlight", L"A night match under the lights", 0x050506, 0xFFFFFF, 0xA3A3AD, 0x000000, 0.66f, { "classic", NULL }, &SK_FLOOD },
     { "aurora", L"Aurora", L"Northern lights on frosted glass", 0x050A14, 0xF2F8FF, 0xA9BBD0, 0x03070E, 0.58f, { "midnight", "frost" }, &SK_AURORA },
     { "dusk", L"Dusk", L"The last light over the stadium", 0x0A080C, 0xFFF3E8, 0xC9BCBC, 0x050306, 0.64f, { "sunset", NULL }, &SK_DUSK },
@@ -2225,7 +2220,7 @@ static void fmt_last(long long t, wchar_t *out, int cap) {
 typedef struct { int W, H, M, tb, srow, nparts, setpad, ipad; unsigned dlmask;      /* ipad: how far a button's glow or shadow reaches beyond its box; dlmask: the parts a download's progress changes (bit k = part k) */
                  RECT hero, act, play, bmin, bclose, notes, server, title, gear, change, set, sclose, tog[2], sw[NTHEMES], sfolder, sunin;
                  RECT logo, ntext, part[NPARTS];
-                 RECT tab[4], steam, bdisc, bleag, dmenu, drow[2], lang[2], dx[2], play_dx[2], eu, eu2, na, srvrow, friends, you, nlink, status, brepair;      /* build 46: the loader's own boxes */
+                 RECT tab[4], steam, bdisc, bleag, dmenu, drow[2], lang[2], dx[2], play_dx[2], eu, eu2, na, srvrow, friends, you, status, brepair;      /* build 46: the loader's own boxes */
                  RECT secseg[2], greset, gsty[6], gsl[5], gtn[8], gtog;      /* build 46d: Settings > General / Glass, and the Glass controls */
                  int pdx[NPARTS], pdy[NPARTS], fly; unsigned norise; } Layout;      /* fly: parts come in from pdx/pdy (-1, 0, 1); norise: parts that only fade */
 static Layout L;
@@ -2248,17 +2243,17 @@ static int set_card(int cw, int head, int row, int foot) {
 }
 
 /* ------------------------------------------------------------ interaction state */
-enum { HOT_NONE, HOT_PLAY, HOT_MIN, HOT_CLOSE, HOT_GEAR, HOT_CHANGE, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_NLINK,
+enum { HOT_NONE, HOT_PLAY, HOT_MIN, HOT_CLOSE, HOT_GEAR, HOT_CHANGE, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG,
        HOT_SCLOSE, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_SUNIN, HOT_REPAIR, HOT_DX11, HOT_DX12, HOT_LANG0, HOT_LANG1,
-       HOT_SEC0, HOT_SEC1, HOT_GRESET, HOT_GSTY0, HOT_GSTY_LAST = HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL_LAST = HOT_GSL0 + 4, HOT_GTN0, HOT_GTN_LAST = HOT_GTN0 + 7, HOT_GGLINT, HOT_SEC2, HOT_WAL0, HOT_WAL_LAST = HOT_WAL0 + WALL_COUNT - 1,      /* build 46d; 46g: Settings > Wallpaper */
-       HOT_THEME, HOT_THEME_LAST = HOT_THEME + NTHEMES - 1, HOT_SOUT, HOT_ORIGINAL, HOT_PHOENIX, HOT_COUNT };      /* HOT_THEME + i = the sign of look i in the picker */
+       HOT_SEC0, HOT_SEC1, HOT_GRESET, HOT_GSTY0, HOT_GSTY_LAST = HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL_LAST = HOT_GSL0 + 4, HOT_GTN0, HOT_GTN_LAST = HOT_GTN0 + 7, HOT_GGLINT,      /* build 46d; 46g: Settings > Wallpaper */
+       HOT_THEME, HOT_THEME_LAST = HOT_THEME + NTHEMES - 1, HOT_SOUT, HOT_COUNT };      /* HOT_THEME + i = the sign of look i in the picker */
 static int g_settings;               /* the settings card is open */
 static int g_page;                   /* build 46: the tab shown: 0 Play, 1 Patch notes, 2 Servers, 3 Settings */
 static int g_dmenu; static float av_dm;
 typedef struct { float frost, refr, rim, see, tinta; int tint, glint; } GlassOpt;      /* build 46d: the liquid glass the player set (th_loader.h) */
 static const GlassOpt LG_DEF = { 0.30f, 1.0f, 1.0f, 0.85f, 0.55f, 0, 0 };      /* build 46e: Apple - clear, a little frost, the light stays still */
 static GlassOpt g_glo = { 0.25f, 1.0f, 1.0f, 0.75f, 0.55f, 0, 1 };
-static int g_setsec, g_drag, g_wall;                                             /* Settings: 0 General, 1 Glass; the Glass slider held (its HOT_ number, 0 = none) */      /* build 46b: the Discord choice is open; how far it has come */
+static int g_setsec, g_drag;                                             /* Settings: 0 General, 1 Glass; the Glass slider held (its HOT_ number, 0 = none) */      /* build 46b: the Discord choice is open; how far it has come */
 /* before the first install the play bar shows where the game will go, with a button to change it */
 static int loc_shown(void) { return !g_installed_once && g_state != ST_DOWNLOADING && !(g_state == ST_NEED && g_done > 0); }
 static int g_hot, g_pressed, g_scroll, g_content_h, g_scroll_max;
@@ -2328,7 +2323,6 @@ static int uninstall_possible(void) {
         && (st == ST_READY || st == ST_NEED || st == ST_OFFLINE || st == ST_ERROR || st == ST_WAITING);
 }
 static const wchar_t *btn_text(void) {
-    if (ph_blocked(g_ph)) return g_lang ? L"Ge\u00e7ici olarak kullan\u0131lam\u0131yor" : L"Temporarily Unavailable";
     switch (g_state) {
     case ST_CONNECTING: return TR(L"CONNECTING");
     case ST_CHECKING:   return TR(L"CHECKING");
@@ -2340,25 +2334,19 @@ static const wchar_t *btn_text(void) {
     default:            return TR(L"RETRY");
     }
 }
-static int btn_enabled(void) { return !ph_blocked(g_ph) && !ph_busy && !g_updating && (g_state == ST_NEED || g_state == ST_READY || g_state == ST_OFFLINE || g_state == ST_ERROR || g_state == ST_WAITING); }
+static int btn_enabled(void) { return !ph_busy && !g_updating && (g_state == ST_NEED || g_state == ST_READY || g_state == ST_OFFLINE || g_state == ST_ERROR || g_state == ST_WAITING); }
 /* does this thing answer to the mouse and the keyboard right now */
 static int item_live(int it) {
     if (g_theme == T_LOADER) {                                           /* build 46d: Settings shows General or Glass */
         if (it == HOT_DX11 || it == HOT_DX12)
             return g_settings ? g_setsec == 0 : g_page == 0;
         if (it == HOT_SEC0 || it == HOT_SEC1) return g_settings;
-        if (it == HOT_SEC2) return g_settings && g_gpu;                 /* build 46g: Wallpaper (the card's look only) */
-        if (it >= HOT_WAL0 && it <= HOT_WAL_LAST) return g_settings && g_gpu && g_setsec == 2;
         if (it >= HOT_GRESET && it <= HOT_GGLINT) return g_settings && g_setsec == 1 && (it != HOT_GSL_LAST || g_glo.tint != 0);
         if (it >= HOT_TOG1 && it <= HOT_LANG1 && g_setsec != 0) return 0; }
     switch (it) {
     case HOT_NONE: case HOT_SOUT: return 0;
-    case HOT_PLAY: return !ph_blocked(g_ph) && (btn_enabled() || (IS_LOADER && g_state == ST_DOWNLOADING));      /* build 46: during an update it arms "start the game when it's in" */
+    case HOT_PLAY: return btn_enabled() || (IS_LOADER && g_state == ST_DOWNLOADING);      /* build 46: during an update it arms "start the game when it's in" */
     case HOT_REPAIR: return !ph_busy && g_state == ST_READY && g_installed_once && !g_updating && !g_monitoring && !g_play_pending && !game_running();
-    case HOT_ORIGINAL: case HOT_PHOENIX:
-        return IS_LOADER && g_page==0 && !g_settings && !g_monitoring && g_state!=ST_RUNNING
-            && !ph_busy && !g_play_pending && !g_play_after;
-    case HOT_NLINK: return g_page == 0 && !g_settings && !IsRectEmpty(&L.nlink);
     case HOT_DUE4: case HOT_LEAG: return g_dmenu;
     case HOT_CHANGE: return loc_shown() && g_state == ST_NEED && !g_updating;
     case HOT_SFOLDER: return g_have_dir;
@@ -2384,10 +2372,6 @@ static void view_get(View *v) {
     v->busy = st == ST_RUNNING || st == ST_DOWNLOADING || st == ST_CHECKING || st == ST_CONNECTING;
     v->kind = (st == ST_READY || (st == ST_NEED && !g_installed_once)) ? 0 : (st == ST_NEED) ? 1 : 2;
     v->icon = st == ST_READY ? IC_PLAY : st == ST_RUNNING ? IC_RUNNING : (st == ST_NEED && !g_installed_once) ? IC_INSTALL : spinning() ? IC_BUSY : IC_ARROW;
-    if (ph_blocked(g_ph)) {
-        v->kind=2; v->icon=0;
-        if (st==ST_READY) wcscpy(v->status,g_lang ? L"Oynamak i\u00e7in Phoenix'e ge\u00e7." : L"Switch to Phoenix to play.");
-    }
     v->mode = (st == ST_DOWNLOADING || (st == ST_NEED && g_done > 0)) ? 1 : loc_shown() ? 2 : 0;
     if (v->mode == 1) {
         LONGLONG done = g_done, total = g_total; double fr = total ? (double)done / (double)total : 0; if (fr > 1) fr = 1; if (fr < 0) fr = 0;
@@ -3004,9 +2988,9 @@ static void sy_title(HDC m, void *G) {
     EnterCriticalSection(&g_imgcs);
     if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
     LeaveCriticalSection(&g_imgcs);
-    int bs = S(22), bx = lr.right + S(9), tx = bx + bs + S(8), w1 = text_w_sp(m, k_title, L"PSO UE4", sp);
+    int bs = S(22), bx = lr.right + S(9), tx = bx + bs + S(8), w1 = text_w_sp(m, k_title, L"PSO Phoenix", sp);
     sy_bow(G, (float)bx + (float)bs * 0.5f, (float)cy, (float)bs);
-    text_sp(m, k_title, XC(SY_A1), tx, t.top - S(1), w1 + S(8), h, L"PSO UE4", DT_SINGLELINE | DT_VCENTER, sp);
+    text_sp(m, k_title, XC(SY_A1), tx, t.top - S(1), w1 + S(8), h, L"PSO Phoenix", DT_SINGLELINE | DT_VCENTER, sp);
     {   int sp2 = S(1), w2 = text_w_sp(m, k_tag, L"LAUNCHER", sp2), px0 = tx + w1 + S(12), pw = w2 + S(18), ph = S(18), py = cy - ph / 2;      /* a pink pill tag */
         rr_grad_dir(G, px0, py, pw, ph, ph / 2, XA(255, SY_A1), XA(255, SY_A2), 1);
         text_sp(m, k_tag, RGB(255, 255, 255), px0 + S(9), py - S(1), w2 + S(8), ph, L"LAUNCHER", DT_SINGLELINE | DT_VCENTER, sp2); }
@@ -3447,9 +3431,6 @@ static void ap_intro(HDC m, Surf *f) {
 static int ap_pr_item; static float ap_pr_x, ap_pr_y, ap_pr_rad; static double ap_pr_t0, ap_pr_up = -1; static RECT ap_pr_rc;
 static int ap_press_box(int it, RECT *r, float *rad) {
     if (it == HOT_PLAY) { *r = L.play; *rad = (float)(r->bottom - r->top) * 0.5f; return 1; }
-    if ((it == HOT_NLINK || it == HOT_ORIGINAL || it == HOT_PHOENIX) && !IsRectEmpty(&L.nlink)) { *r = L.nlink;
-        if (it==HOT_ORIGINAL) r->right=r->left+S(92);
-        if (it==HOT_PHOENIX) r->left+=S(92); *rad = (float)(r->bottom - r->top) * 0.5f; return 1; }
     if (it >= HOT_TAB0 && it <= HOT_TAB3) { *r = L.tab[it - HOT_TAB0]; *rad = SF(10); return 1; }
     if (it == HOT_DISC) { *r = L.bdisc; *rad = SF(10); return 1; }
     if (it == HOT_DUE4 || it == HOT_LEAG) { *r = L.drow[it == HOT_LEAG]; *rad = SF(10); return 1; }
@@ -3533,9 +3514,9 @@ static void compose_intro(HDC m, Surf *f) {                             /* the o
         float na = name * (1 - out);
         if (na > 0.01f) {
             int ny = (int)(cy0 + (float)S(112) / 2 + (float)S(30) + (1 - name) * (float)S(12)), sp1 = S(4), sp2 = S(7);
-            int w1 = text_w_sp(m, f_splash, L"PSO UE4", sp1), w2 = text_w_sp(m, f_splash2, L"LAUNCHER", sp2);
+            int w1 = text_w_sp(m, f_splash, L"PSO Phoenix", sp1), w2 = text_w_sp(m, f_splash2, L"LAUNCHER", sp2);
             gflush(G);
-            text_sp(m, f_splash, fade_col(C_INK, na), (L.W - w1) / 2, ny, w1 + S(12), S(42), L"PSO UE4", DT_SINGLELINE, sp1);
+            text_sp(m, f_splash, fade_col(C_INK, na), (L.W - w1) / 2, ny, w1 + S(12), S(42), L"PSO Phoenix", DT_SINGLELINE, sp1);
             text_sp(m, f_splash2, fade_col(C_DIM, na), (L.W - w2) / 2, ny + S(46), w2 + S(14), S(20), L"LAUNCHER", DT_SINGLELINE, sp2);
             int lw = (int)((float)S(210) * line), la = (int)(150 * (1 - out)), lyy = ny + S(78);
             if (lw > 2 && la > 0) { hgrad(G, L.W / 2 - lw / 2, lyy, lw / 2, 1, XA(0, TH->ink), XA(la, TH->ink)); hgrad(G, L.W / 2, lyy, lw / 2, 1, XA(la, TH->ink), XA(0, TH->ink)); }
@@ -3621,8 +3602,7 @@ static void touch_part_of(HWND h, const RECT *r) {                      /* the p
 static void touch_item(HWND h, int item) {                              /* a thing that can be pointed at: its box and what reaches beyond it */
     const RECT *r = !g_settings && (item == HOT_DX11 || item == HOT_DX12) ? &L.play_dx[item - HOT_DX11]
                   : item == HOT_PLAY ? &L.play : item == HOT_CHANGE ? &L.change : item == HOT_MIN ? &L.bmin : item == HOT_CLOSE ? &L.bclose : item == HOT_GEAR ? &L.gear
-                  : item >= HOT_TAB0 && item <= HOT_TAB3 ? &L.tab[item - HOT_TAB0] : item == HOT_DISC ? &L.bdisc : item == HOT_DUE4 ? &L.drow[0] : item == HOT_LEAG ? &L.drow[1] : (item == HOT_NLINK || item == HOT_ORIGINAL || item == HOT_PHOENIX) ? &L.nlink
-                  : item == HOT_SEC0 ? &L.secseg[0] : item == HOT_SEC1 ? &L.secseg[1] : NULL;
+                  : item >= HOT_TAB0 && item <= HOT_TAB3 ? &L.tab[item - HOT_TAB0] : item == HOT_DISC ? &L.bdisc : item == HOT_DUE4 ? &L.drow[0] : item == HOT_LEAG ? &L.drow[1] : item == HOT_SEC0 ? &L.secseg[0] : item == HOT_SEC1 ? &L.secseg[1] : NULL;
     if (r) { RECT g = rc_grow(*r, L.ipad, L.ipad); touch_rc(h, &g); }
     else if (item >= HOT_SCLOSE && item < HOT_SOUT) touch_set(h);
     if (g_settings && (item == HOT_DUE4 || item == HOT_LEAG)) touch_set(h);      /* build 46c: the Discord choice lies over the Settings card */
@@ -3667,7 +3647,7 @@ static int hit_item(int x, int y) {
             if (in_rect(&L.play_dx[0], x, y)) return HOT_DX11;
             if (in_rect(&L.play_dx[1], x, y)) return HOT_DX12;
             if (loc_shown() && g_state == ST_NEED && in_rect(&L.change, x, y)) return HOT_CHANGE;
-            if (!IsRectEmpty(&L.nlink) && in_rect(&L.nlink, x, y)) return x < L.nlink.left + S(92) ? HOT_ORIGINAL : HOT_PHOENIX; }
+            }
         return HOT_NONE;
     }
     if (g_settings) {                                                    /* the card is on top: only its own controls count */
@@ -3774,7 +3754,6 @@ static void save_settings(void) {
     if (old[0]) fprintf(f, "gamedir=%s\r\n", old);
     fprintf(f, "gamedir164=%s\r\noldasked=%d\r\nstayopen=%d\r\nanimations=%d\r\ntheme=%s\r\nlookgen=%d\r\nlang=%s\r\n", dir, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, LOOK_GEN, g_lang ? "tr" : "en");
     fprintf(f, "graphicsapi=%d\r\n", g_dx11 ? 11 : 12);
-    fprintf(f, "wallpaper=%d\r\n", g_wall);      /* build 46g */
     if (g_backup[0]) { char bk[256]; WideCharToMultiByte(CP_UTF8, 0, g_backup, -1, bk, sizeof bk, NULL, NULL); fprintf(f, "backup=%s\r\n", bk); }   /* build 46g */
     fprintf(f, "glass3=%d,%d,%d,%d,%d,%d,%d\r\n", (int)(g_glo.frost * 1000 + 0.5f), (int)(g_glo.refr * 1000 + 0.5f), (int)(g_glo.rim * 1000 + 0.5f), (int)(g_glo.see * 1000 + 0.5f), (int)(g_glo.tinta * 1000 + 0.5f), g_glo.tint, g_glo.glint); fclose(f);      /* build 46d */      /* build 39: "lookgen=" - see first_look */
 }
@@ -3784,7 +3763,7 @@ static void load_settings(void);
    chosen or not (the file is written when the game's folder is set), so it counts as "none chosen" and becomes PSO UE4. Who then
    picks Floodlight in Settings keeps it: from this build on the file says under which standard look it was written. */
 static void first_look(void) {
-    g_theme = T_PSO; g_look_gen = 0; load_settings(); ph_pref(0);
+    g_theme = T_PSO; g_look_gen = 0; load_settings();
     if (g_look_gen < LOOK_GEN && g_theme == T_FLOOD) g_theme = T_PSO;
     g_look_gen = LOOK_GEN;
     g_theme = T_LOADER;                                                  /* build 46: the only look */
@@ -3803,7 +3782,6 @@ static void load_settings(void) {
         else if (!strncmp(line, "lookgen=", 8)) g_look_gen = atoi(line + 8);
         else if (!strncmp(line, "lang=", 5)) g_lang = !strcmp(line + 5, "tr");
         else if (!strncmp(line, "backup=", 7)) { wchar_t w[128]; MultiByteToWideChar(CP_UTF8, 0, line + 7, -1, w, 128); if (host_ok(w)) wcscpy(g_backup, w); }   /* build 46g */
-        else if (!strncmp(line, "wallpaper=", 10)) { int w = atoi(line + 10); g_wall = w >= 0 && w < WALL_COUNT ? w : WALL_OBSIDIAN; }      /* build 46g */
         else if (!strncmp(line, "glass3=", 7)) { int a[7]; if (sscanf(line + 7, "%d,%d,%d,%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6]) == 7) {      /* build 46d */
             float *v[5] = { &g_glo.frost, &g_glo.refr, &g_glo.rim, &g_glo.see, &g_glo.tinta }; for (int i = 0; i < 5; i++) { float x = (float)a[i] / 1000.0f; *v[i] = x < LG_LO[i] ? LG_LO[i] : x > LG_HI[i] ? LG_HI[i] : x; }
             g_glo.tint = a[5] >= 0 && a[5] < LG_NTINT ? a[5] : 0; g_glo.glint = a[6] != 0; } }      /* build 46c */      /* build 39 */
@@ -3945,7 +3923,7 @@ static int uninstall_dir(const wchar_t *in, wchar_t *why, int cap, int *left, in
 }
 /* the button: ask, lock the game folder against the worker, delete, and put the launcher back to "not installed" */
 static void uninstall_game(HWND h) {
-    static const wchar_t *T = L"PSO UE4 Launcher \x2022 uninstall";
+    static const wchar_t *T = L"PSO Phoenix Launcher \x2022 uninstall";
     wchar_t dir[MAX_PATH], why[500] = L"", msg[1600], tops[TOPS_MAX][80], names[400] = L"";
     if (!g_installed_once && !g_unin_left) return;                       /* nothing installed: the button is off */
     if (!uninstall_possible() || game_running()) {
@@ -4005,7 +3983,7 @@ static void uninstall_game(HWND h) {
    Same rules as the uninstall (safe folder, marker, only the game's own top names; anything else stays). The answer is kept
    (oldasked=1), so the question after an install comes once; the disk-full one comes once a run. */
 static void ask_old_game(HWND h, int disk) {
-    static const wchar_t *T = L"PSO UE4 Launcher \x2022 old version";
+    static const wchar_t *T = L"PSO Phoenix Launcher \x2022 old version";
     wchar_t dir[MAX_PATH], why[500] = L"", msg[1600];
     if (g_ui_busy || (!disk && g_old_asked) || !old_game_there() || !unin_path_ok(g_old_game, dir, why, 500)) return;
     swprintf(msg, 1600, TR(disk
@@ -4206,7 +4184,7 @@ static void choose_install_dir(HWND h) {
     g_ui_busy = 1; int picked = pick_folder(h, dir); g_ui_busy = 0;
     if (!picked || g_updating) return;
     size_t n = wcslen(dir); while (n > 3 && dir[n - 1] == L'\\') dir[--n] = 0;
-    if (n < 3 || dir[1] != L':') { MessageBoxW(h, TR(L"Please pick a folder on one of this PC's drives (C:, D: ...), not a network place."), L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
+    if (n < 3 || dir[1] != L':') { MessageBoxW(h, TR(L"Please pick a folder on one of this PC's drives (C:, D: ...), not a network place."), L"PSO Phoenix Launcher", MB_ICONINFORMATION); return; }
     /* an empty folder, or one that already is a PSO 1.6.4 folder, is used as it is; anything else gets a "PSO 1.6.4" folder
        inside it, so the game's files never end up mixed with other things (build 36: "PSO 1.6.4", was "PSO UE4" - the 2023 game's) */
     const wchar_t *leaf = wcsrchr(dir, L'\\'); leaf = leaf ? leaf + 1 : dir;
@@ -4217,16 +4195,16 @@ static void choose_install_dir(HWND h) {
     {   /* build 36: never into the old 2023 game (its add-on files would be loaded by 1.6.4), nor into a folder around it */
         wchar_t a[MAX_PATH], b[MAX_PATH] = L"", why[300]; int bad = holds_old_game(fin);
         if (!bad && GetFullPathNameW(fin, MAX_PATH, b, NULL) && old_game_there() && unin_path_ok(g_old_game, a, why, 300) && (path_inside(a, b) || path_inside(b, a))) bad = 1;
-        if (bad) { MessageBoxW(h, TR(L"That folder holds the old PSO UE4 version (2023), or lies inside it.\n\nPro Soccer Online 1.6.4 needs a folder of its own: please pick another place."), L"PSO UE4 Launcher", MB_ICONINFORMATION); return; } }
-    if (wcslen(fin) > 150) { MessageBoxW(h, TR(L"That folder's path is too long for the game. Please pick a place with a shorter path."), L"PSO UE4 Launcher", MB_ICONINFORMATION); return; }
+        if (bad) { MessageBoxW(h, TR(L"That folder holds the old PSO UE4 version (2023), or lies inside it.\n\nPro Soccer Online 1.6.4 needs a folder of its own: please pick another place."), L"PSO Phoenix Launcher", MB_ICONINFORMATION); return; } }
+    if (wcslen(fin) > 150) { MessageBoxW(h, TR(L"That folder's path is too long for the game. Please pick a place with a shorter path."), L"PSO Phoenix Launcher", MB_ICONINFORMATION); return; }
     swprintf(test, MAX_PATH * 2, L"%ls\\write-test.tmp", fin); make_dirs(test);
     HANDLE f = CreateFileW(test, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
-    if (f == INVALID_HANDLE_VALUE) { swprintf(msg, 900, TR(L"Windows doesn't let the launcher save files in\n%ls\n\nPick another folder (for example one inside Documents, or on another drive)."), fin); MessageBoxW(h, msg, L"PSO UE4 Launcher", MB_ICONWARNING); return; }
+    if (f == INVALID_HANDLE_VALUE) { swprintf(msg, 900, TR(L"Windows doesn't let the launcher save files in\n%ls\n\nPick another folder (for example one inside Documents, or on another drive)."), fin); MessageBoxW(h, msg, L"PSO Phoenix Launcher", MB_ICONWARNING); return; }
     CloseHandle(f);
     wchar_t root[4] = { fin[0], L':', L'\\', 0 }; ULARGE_INTEGER fr; LONGLONG need = g_total > g_done ? g_total - g_done : 0; if (need < (5LL << 30)) need = 5LL << 30;
     if (GetDiskFreeSpaceExW(root, &fr, NULL, NULL) && (LONGLONG)fr.QuadPart < need + (512LL << 20)) {
         swprintf(msg, 900, TR(L"Drive %lc: has %.1f GB free and the game needs about %.1f GB.\n\nUse this folder anyway?"), fin[0], fr.QuadPart / 1073741824.0, need / 1073741824.0);
-        if (MessageBoxW(h, msg, L"PSO UE4 Launcher", MB_YESNO | MB_ICONWARNING) != IDYES) return; }
+        if (MessageBoxW(h, msg, L"PSO Phoenix Launcher", MB_YESNO | MB_ICONWARNING) != IDYES) return; }
     if (g_state != ST_NEED) return;                                      /* (something changed while the question was open) */
     wcsncpy(g_game, fin, MAX_PATH - 1); g_game[MAX_PATH - 1] = 0; save_settings();
     g_reloc = 1; g_go = 1;                                               /* the worker looks at this folder's files now */
@@ -4376,7 +4354,7 @@ static void glass_drop(HWND h) { if (!g_drag) return; g_drag = 0; save_settings(
 static void set_setsec(HWND h, int sec) {                               /* Settings: General or Glass */
     if (g_setsec == sec) return;
     glass_snap(h); g_setsec = sec; g_drag = 0;
-    if (g_kbd) g_focus = sec == 2 ? HOT_SEC2 : HOT_SEC0 + sec;
+    if (g_kbd) g_focus = HOT_SEC0 + sec;
     g_hot = g_mouse_in ? hit_item(g_mouse.x, g_mouse.y) : HOT_NONE; kick(); touch(h);
 }
 /* build 46c: the launcher's language. The status line is written again in the new language when it is one of the calm ones */
@@ -4408,8 +4386,6 @@ static void activate(HWND h, int it) {
         }
     }
     else if (it == HOT_SEC0 || it == HOT_SEC1) set_setsec(h, it - HOT_SEC0);
-    else if (it == HOT_SEC2) set_setsec(h, 2);
-    else if (it >= HOT_WAL0 && it <= HOT_WAL_LAST) { if (g_wall != it - HOT_WAL0) { g_wall = it - HOT_WAL0; save_settings(); kick(); touch(h); } }      /* build 46g */
     else if (it >= HOT_GSTY0 && it <= HOT_GSTY_LAST) { const LgStyle *t = &LG_STY[it - HOT_GSTY0]; g_glo.frost = t->frost; g_glo.refr = t->refr; g_glo.rim = t->rim; g_glo.tint = t->tint; glass_changed(h, 1); }
     else if (it >= HOT_GTN0 && it <= HOT_GTN_LAST) { if (g_glo.tint != it - HOT_GTN0) { g_glo.tint = it - HOT_GTN0; glass_changed(h, 1); } }
     else if (it == HOT_GGLINT) { g_glo.glint = !g_glo.glint; if (!g_glo.glint) lg_on = 0; save_settings(); touch_set(h); kick(); }
@@ -4421,13 +4397,6 @@ static void activate(HWND h, int it) {
     else if (it == HOT_SFOLDER) { if (GetFileAttributesW(g_game) != INVALID_FILE_ATTRIBUTES) ShellExecuteW(h, L"open", g_game, NULL, NULL, SW_SHOWNORMAL); }
     else if (it == HOT_CHANGE) { if (!g_updating) choose_install_dir(h); slow_facts(); }
     else if (it >= HOT_TAB0 && it <= HOT_TAB3) set_page(h, it - HOT_TAB0);
-    else if (it == HOT_ORIGINAL || it == HOT_PHOENIX) {
-        int next = it==HOT_PHOENIX;
-        if (g_ph!=next) {
-            g_ph=next; ph_pref(1); g_bg_theme=-1; kick(); touch(h);
-        }
-    }
-    else if (it == HOT_NLINK) set_page(h, 1);
     else if (it == HOT_DISC) { dmenu_set(h, !g_dmenu); if (g_kbd && g_dmenu) g_focus = HOT_DUE4; }
     else if (it == HOT_DUE4) { dmenu_set(h, 0); ShellExecuteW(h, L"open", L"https://discord.gg/ue4", NULL, NULL, SW_SHOWNORMAL); }
     else if (it == HOT_LEAG) { dmenu_set(h, 0); ShellExecuteW(h, L"open", L"https://discord.com/invite/DbbCaFVJs", NULL, NULL, SW_SHOWNORMAL); }
@@ -4470,7 +4439,7 @@ static void on_wheel(HWND h, int x, int y, int delta) { if (!g_settings && in_re
    walk through the looks in the picker, Esc closes Settings. Without Tab, Enter and Space mean the main button as before. */
 static void focus_move(HWND h, int dir) {
     static const int main_list[] = { HOT_PLAY, HOT_CHANGE, HOT_GEAR, HOT_MIN, HOT_CLOSE }, set_list[] = { HOT_TOG1, HOT_TOG2, HOT_THEME, HOT_SFOLDER, HOT_SUNIN, HOT_SCLOSE };
-    static const int lo_main[] = { HOT_PLAY, HOT_CHANGE, HOT_ORIGINAL, HOT_PHOENIX, HOT_DX11, HOT_DX12, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE },
+    static const int lo_main[] = { HOT_PLAY, HOT_CHANGE, HOT_DX11, HOT_DX12, HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE },
                      lo_set[] = { HOT_SEC0, HOT_SEC1, HOT_LANG0, HOT_LANG1, HOT_DX11, HOT_DX12, HOT_TOG1, HOT_TOG2, HOT_SFOLDER, HOT_REPAIR, HOT_SUNIN,
                                   HOT_GRESET, HOT_GSTY0, HOT_GSTY0 + 1, HOT_GSTY0 + 2, HOT_GSTY0 + 3, HOT_GSTY0 + 4, HOT_GSTY0 + 5, HOT_GSL0, HOT_GSL0 + 1, HOT_GSL0 + 2, HOT_GSL0 + 3, HOT_GTN0, HOT_GSL0 + 4, HOT_GGLINT,
                                   HOT_TAB0, HOT_TAB1, HOT_TAB2, HOT_TAB3, HOT_DISC, HOT_DUE4, HOT_LEAG, HOT_MIN, HOT_CLOSE };
@@ -4684,11 +4653,6 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     }
 #endif
-    if (msg==WM_KEYDOWN && (w=='1' || w=='2') && (GetKeyState(VK_CONTROL)&0x8000)
-        && !g_settings && g_page==0 && !g_dmenu) {
-        activate(h,w=='2' ? HOT_PHOENIX : HOT_ORIGINAL);
-        return 0;
-    }
     if (g_gpu) { LRESULT r_; if (gg_wndproc(h, msg, w, l, &r_)) return r_; }      /* build 46g: the card's picture answers the mouse, its size and its closing itself */
     switch (msg) {
     case WM_CREATE: {
@@ -4783,9 +4747,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_APP + 0x77: ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0;
     case WM_PLAY_NOW:
         if (InterlockedCompareExchange(&ph_busy,3,2)!=2) return 0;
-        if (!ph_blocked((int)w) && g_state==ST_READY && (int)w==g_ph && !g_updating) {
-            if (ph_problem) MessageBoxW(h,ph_problem,L"PSO Phoenix",MB_ICONWARNING);
-            else play_now((int)w,(int)l);
+        if (g_state==ST_READY && !g_updating) {
+            if (ph_problem) MessageBoxW(h,TR(ph_problem),L"PSO Phoenix",MB_ICONWARNING);
+            else play_now((int)l);
         }
         InterlockedExchange(&ph_busy,0);
         kick(); touch(h); return 0;     /* build 24: the update check after Play found nothing new */
@@ -5032,7 +4996,7 @@ static void anim_snap(void) { int m = g_motion; g_motion = 0; anim_step(NULL, 1.
 static int shot_main(int argc, wchar_t **argv) {
     int dpi = arg_i(argc, argv, L"dpi", 96); double t = arg_f(argc, argv, L"t", 9), out = arg_f(argc, argv, L"out", -1); Layer pic = { 0 };
     if (dpi != g_dpi) { g_dpi = dpi; make_fonts(); }
-    g_fake_now = arg_f(argc, argv, L"now", 100.0); g_theme = theme_arg(argc, argv); g_ph=!!arg_i(argc,argv,L"phoenix",0);
+    g_fake_now = arg_f(argc, argv, L"now", 100.0); g_theme = theme_arg(argc, argv);
     fake_world(argc, argv);
     g_motion = arg_i(argc, argv, L"motion", 1); g_shot_t = t; g_intro_on = t < INTRO_END; g_amb_t = arg_f(argc, argv, L"amb", 2.0);
     g_settings = arg_i(argc, argv, L"set", 0); g_hot = item_by_name(arg_s(argc, argv, L"hot", NULL)); if (arg_i(argc, argv, L"down", 0)) g_pressed = g_hot;
@@ -5144,7 +5108,7 @@ static int tour_main(HINSTANCE hi, int argc, wchar_t **argv) {
     w0 = arg_i(argc, argv, L"w", S(1040)); h0 = arg_i(argc, argv, L"h", S(640));
     if (live) { RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
         if (w0 > wa.right - wa.left) w0 = wa.right - wa.left; if (h0 > wa.bottom - wa.top) h0 = wa.bottom - wa.top;
-        g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, wc.lpszClassName, L"PSO UE4 Launcher (preview, scripted review)",
+        g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, wc.lpszClassName, L"PSO Phoenix Launcher (preview, scripted review)",
                                 WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,      /* the launcher's own window styles: the same frame, shadow and corners */
                                 arg_i(argc, argv, L"x", wa.left + (wa.right - wa.left - w0) / 2), arg_i(argc, argv, L"y", wa.top + (wa.bottom - wa.top - h0) / 2), w0, h0, NULL, NULL, hi, NULL); }
     else g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"tour", WS_POPUP, 0, 0, w0, h0, NULL, NULL, hi, NULL);
@@ -5324,7 +5288,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
             wchar_t droot[4] = { g_game[0], L':', L'\\', 0 };
             if (_wcsicmp(def, g_game) && GetFileAttributesW(droot) == INVALID_FILE_ATTRIBUTES) {      /* that drive is not there (unplugged?) */
                 wchar_t msg[900]; swprintf(msg, 900, TR(L"The game folder is on a drive that isn't connected right now:\n%ls\n\nPlug the drive in and start the launcher again.\n\nOr press Yes to forget that folder and install the game again in the standard place."), g_game);
-                if (MessageBoxW(NULL, msg, L"PSO UE4 Launcher", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES) return 0;
+                if (MessageBoxW(NULL, msg, L"PSO Phoenix Launcher", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES) return 0;
                 wcscpy(g_game, def); g_installed_once = 0; save_settings();
             }
             if (!_wcsicmp(def, g_game)) CreateDirectoryW(g_game, NULL); }
@@ -5397,7 +5361,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     if (wh > wa.bottom - wa.top) wh = wa.bottom - wa.top; if (ww > wa.right - wa.left) ww = wa.right - wa.left;
     if (g_gpu) gg_size(&ww, &wh, &wa);
-    g_wnd = CreateWindowExW(g_gpu ? WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP : WS_EX_APPWINDOW, wc.lpszClassName, tool ? L"PSO UE4 Launcher (preview, made-up states)" : L"PSO UE4 Launcher",
+    g_wnd = CreateWindowExW(g_gpu ? WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP : WS_EX_APPWINDOW, wc.lpszClassName, tool ? L"PSO Phoenix Launcher (preview, made-up states)" : L"PSO Phoenix Launcher",
                             g_gpu ? WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN : WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
                             wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, NULL, NULL, hi, NULL);
     /* per-monitor DPI of the monitor the window opened on */

@@ -6,14 +6,13 @@
    For DX11 use the signed list's neutral UE4 bootstrap and pass the same
    Phoenix options explicitly. Never pass both RHI switches to Unreal. */
 #define PH_CMD_CAP (MAX_PATH*2+128)
-static wchar_t *ph_command(int phoenix,int dx11,const wchar_t *exe,wchar_t cmd[PH_CMD_CAP]) {
-    if(!phoenix || !dx11)return NULL;
+static wchar_t *ph_command(int dx11,const wchar_t *exe,wchar_t cmd[PH_CMD_CAP]) {
+    if(!dx11)return NULL;
     swprintf(cmd,PH_CMD_CAP,L"\"%ls\" -PhoenixMatchUI -dx11 -PhoenixRoster",exe);
     return cmd;
 }
-static const wchar_t *client_path(int phoenix,int dx11,wchar_t exe[MAX_PATH*2]) {
-    if (ph_blocked(phoenix)) {exe[0]=0;return NULL;}
-    swprintf(exe,MAX_PATH*2,L"%ls\\%ls",g_game,phoenix && !dx11?L"Phoenix.exe":L"ProSoccerOnline.exe");
+static const wchar_t *client_path(int dx11,wchar_t exe[MAX_PATH*2]) {
+    swprintf(exe,MAX_PATH*2,L"%ls\\%ls",g_game,!dx11?L"Phoenix.exe":L"ProSoccerOnline.exe");
     return g_game;
 }
 static const FileEnt *ph_entry(const char *name) {
@@ -45,19 +44,14 @@ static const wchar_t *ph_problem;
 static void queue_client(volatile LONG *request) {
     if (!*request || InterlockedCompareExchange(&ph_busy,1,0)) return;
     if (!InterlockedExchange(request,0)) { InterlockedExchange(&ph_busy,0); return; }
-    int edition=g_ph;
     // Carry the verified renderer choice with this launch even if Settings changes.
-    int dx11=edition && InterlockedCompareExchange(&g_dx11,0,0);
-    if (ph_blocked(edition)) { InterlockedExchange(&ph_busy,0); return; }
-    const wchar_t *err=NULL;
-    if (edition) {
-        set_status(ST_CHECKING,L"Checking Phoenix...");
-        err=ph_prepare(dx11);
-        set_status(ST_READY,L"Up to date \x2022 version %d",g_version);
-    }
+    int dx11=InterlockedCompareExchange(&g_dx11,0,0);
+    set_status(ST_CHECKING,L"Checking Phoenix...");
+    const wchar_t *err=ph_prepare(dx11);
+    set_status(ST_READY,L"Up to date \x2022 version %d",g_version);
     ph_problem=err;
     InterlockedExchange(&ph_busy,2);
-    if (!PostMessageW(g_wnd,WM_PLAY_NOW,edition,dx11)) InterlockedExchange(&ph_busy,0);
+    if (!PostMessageW(g_wnd,WM_PLAY_NOW,0,dx11)) InterlockedExchange(&ph_busy,0);
 }
 
 #define TEAM_KIT_PATH 1024

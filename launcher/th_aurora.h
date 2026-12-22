@@ -346,7 +346,7 @@ static void au_title(HDC m, void *G) {
     if (g_logo) GdipDrawImageRectRectI(G, g_logo, lr.left, lr.top, lg, lg, 0, 0, 128, 128, 2, NULL, NULL, NULL);
     LeaveCriticalSection(&g_imgcs);
     gflush(G);
-    text_sp(m, au_f_caps, CR(AU_SOFT), lr.right + S(12), L.title.top, S(190), L.title.bottom - L.title.top, L"PSO UE4 LAUNCHER", DT_SINGLELINE | DT_VCENTER, S(3));
+    text_sp(m, au_f_caps, CR(AU_SOFT), lr.right + S(12), L.title.top, S(190), L.title.bottom - L.title.top, L"PSO PHOENIX LAUNCHER", DT_SINGLELINE | DT_VCENTER, S(3));
 }
 static void au_round(void *G, RECT r, int id, int kind, int card) {      /* kind 0 settings, 1 minimise, 2 close; card = 1: the one on the Settings card (it has no glass of its own under it) */
     float hot = av_hot[id], dn = av_dn[id], d = (float)(r.right - r.left), cx = (float)r.left + d * 0.5f, cy = (float)r.top + d * 0.5f; uint32_t ic = AU_SOFT;
