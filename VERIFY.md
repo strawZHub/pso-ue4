@@ -13,17 +13,19 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 49 (current)
+## Launcher - build 50 (current)
 
 ```
-SHA256:  4d3ad6115282c4a4fcdb52e1cb53d6868e8d92d296a5366f62fdfc165ba7176d
-file:    PSOLauncher.exe  (4,627,232 bytes, code-signed)
+SHA256:  e4d5b2cf27a6a8f1b5773bea4e98af22e21d1bed24c07d731052fa6447b74ac8
+file:    PSOLauncher.exe  (4,630,304 bytes, code-signed)
 built from: launcher/ at this commit + the launcher's pictures (art.h, gpu_icon.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 49 adds a saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher retains the Phoenix switch, verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 50 checks the EU connection in the background while the game runs. It keeps the saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher retains the Phoenix switch, verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
 The exe carries a code signature with a time stamp (Windows: Properties > Digital Signatures), so a build of your own from this source always has another hash than the published file.
+Build 49 added the graphics API switch. SHA-256 `4d3ad6115282c4a4fcdb52e1cb53d6868e8d92d296a5366f62fdfc165ba7176d`, 4,627,232 bytes, code-signed.
+
 Build 48 introduced Phoenix. SHA-256 `b6ab470023a4c4886047ebae256bc422733a23d2e5a4e705320fc0d56d0970d9`, 4,619,040 bytes, code-signed.
 
 Build 47 previously served the original game. SHA-256 `017190f7895a44efbd95974ee46435f225cf0c09837749b65e0ad006c1a3315e`, 3,091,744 bytes, code-signed.

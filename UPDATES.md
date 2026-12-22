@@ -2,6 +2,36 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-22 - PSO-FILES-164 - version 48 - launcher 50
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,630,304 bytes - SHA-256 `e4d5b2cf27a6a8f1b5773bea4e98af22e21d1bed24c07d731052fa6447b74ac8`
+
+Signed list SHA-256 `c9302d4fad3c4ba0a1543cb57957551ec5f81cb7c15dc44b4b57f592b441778c`
+
+Signature `a03c7a85ce290ca93bc781da2d211731ceb437c1373bec042dd7b1746ecf568d38bf6f901f497f8ea3ada73a14a7e6bf09127be5cd727681864862333cc3b036`
+
+## 2026-12-22 - PSO-FILES-1 - version 72 - launcher 50
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,630,304 bytes - SHA-256 `e4d5b2cf27a6a8f1b5773bea4e98af22e21d1bed24c07d731052fa6447b74ac8`
+
+Signed list SHA-256 `97f2ee7464922b7de73a83929aad62d6a3fb1e1a92e40811be386b7afde7da9f`
+
+Signature `0bda20c30c94a8533e502b6d417f5264cdfe407fea69511cfdd6cd49c131cae47e45ce85c5724a7fb52695246e2541596c17a9a1e804f1eca61fde0e1f333a3e`
+
+## 2026-12-21 - PSO-FILES-164 - version 47 - launcher 49
+
+Phoenix multiplayer sleeve update, already distributed before build 50.
+
+- CHANGED `ProSoccerOnline/Binaries/Win64/ProSoccerOnline-Win64-Shipping.exe` - 105,095,680 bytes - SHA-256 `72c7add1f21d58c5e7df33e0d78e7c66b5e29f1f927b653c5c98cf64932bc640`
+
+Signed list SHA-256 `a5713dba042dcb43499d77c9f6c40a7446b229d2139960696c47d7069fe887c4`
+
+Signature `e209b320b11fff1993baadf0c430f90c955e41576152454e134d55d42a1d3fdf49f7623a1e8d6eb504b2e2b00cc33ce044dba7a447762b4f963fba1bea7717df`
+
 ## 2026-12-21 - PSO-FILES-164 - version 46 - launcher 49
 
 Only the launcher changed. All game files are identical to the previous list.

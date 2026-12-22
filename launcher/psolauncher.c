@@ -43,11 +43,12 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 49          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 50          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
 #define _UNICODE
+#include <winsock2.h>
 #include <windows.h>
 #include <windowsx.h>
 #include <winhttp.h>
@@ -1852,15 +1853,17 @@ static int game_running(void) {
 }
 static void steam_refresh(void);
 static volatile int g_monitoring;
+#include "eu_check.h"
 /* RUNNING while the game is open; back to PLAY when it closes */
 static DWORD WINAPI monitor(LPVOID u) {
     (void)u;
     int seen = 0;
+    InterlockedExchange(&eu_delay, 3);
     set_status(ST_RUNNING, L"Pro Soccer Online is running. Have fun!");
     for (int t = 0;; t++) {
         Sleep(1500);
         int r = game_running();
-        if (r) seen = 1;
+        if (r) { seen = 1; eu_tick(); }
         if (!r && (seen || t > 40)) break;      /* closed (or never started after 60 s) */
     }
     g_monitoring = 0;
@@ -5328,6 +5331,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     }
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (!tool) { load_cache();
+        if (!_wcsicmp(g_server,DEFAULT_SERVER)) eu_site=DEFAULT_SERVER;
+        else if (!_wcsicmp(g_server,L"ru.pso-ue4.com")) eu_site=L"ru.pso-ue4.com";
         { wchar_t bp[MAX_PATH * 2]; swprintf(bp, MAX_PATH * 2, L"%ls\\banner.img", g_base);
           g_banner = load_image_file(bp); }                                  /* the server's picture for the picture panel, if it ever sent one (else every look shows its own) */
         g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
