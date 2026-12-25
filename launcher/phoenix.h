@@ -7,7 +7,7 @@
    Phoenix options explicitly. Never pass both RHI switches to Unreal. */
 #define PH_CMD_CAP (MAX_PATH*2+128)
 static wchar_t *ph_command(int dx11,const wchar_t *exe,wchar_t cmd[PH_CMD_CAP]) {
-    if(!dx11)return NULL;
+    if(!dx11){swprintf(cmd,PH_CMD_CAP,L"\"%ls\"",exe);return cmd;}
     swprintf(cmd,PH_CMD_CAP,L"\"%ls\" -PhoenixMatchUI -dx11 -PhoenixRoster",exe);
     return cmd;
 }
@@ -25,14 +25,14 @@ static const FileEnt *ph_entry(const char *name) {
     return e;
 }
 static const wchar_t *ph_prepare(int dx11) {
-    const char *required[]={"Phoenix.exe",PH_SHIP,PH_ADDON,PH_PAK,"ProSoccerOnline.exe"};
-    for(int i=0;i<(dx11 ? 5 : 4);i++){
+    const char *required[]={"Phoenix.exe",PH_SHIP,PH_PAK,"ProSoccerOnline.exe"};
+    for(int i=0;i<(dx11 ? 4 : 3);i++){
         const FileEnt *e=ph_entry(required[i]);
         if(!e)return L"Phoenix needs the current signed game update. Check for updates and try again.";
         wchar_t path[MAX_PATH*2];LONGLONG size,mt;char h[65];
         path_of(e->p,path);
         // The updater checks the large PAK using its normal verified download and repair path.
-        if(!file_info(path,&size,&mt) || size!=e->s || (i!=3 && (!sha256_file(path,h,0)||strcmp(h,e->h2))))
+        if(!file_info(path,&size,&mt) || size!=e->s || (i!=2 && (!sha256_file(path,h,0)||strcmp(h,e->h2))))
             return L"Phoenix files are missing or have changed. Repair the game and try again.";
     }
     if(ac_probe(ac_entry()))return L"Repair the game to restore the current verified psoac.dll.";

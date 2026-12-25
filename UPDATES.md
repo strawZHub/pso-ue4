@@ -2,6 +2,41 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-25 - PSO-FILES-164 - version 58 - launcher 52
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,556,584 bytes - SHA-256 `1ebcf60905b6675b9d4ba27c1ca53666f46e430c6c826badfb35de09ac75ff6f`
+
+Signed list SHA-256 `ccc7161b45a7141b3ed621048aca203bfc7e306b70187edb7ce5f639b008d600`
+
+Signature `8885f8c415eb903214a1cc2cc72b6872aad7d831391f11df0c74bcaa1c825adc296bfe421488439fcbd9847722461adbcfe3bd81abf757987c9b6d31c456db3f`
+
+## 2026-12-25 - PSO-FILES-164 - version 57 - launcher 51
+
+Phoenix game updates 52 to 57 together, already distributed before build 52.
+
+- CHANGED `Phoenix.exe` - 281,376 bytes - SHA-256 `293445127b5e9289e547dd1fa6d1a43a2aafbc0535dfc8f3880c1ba57f4923f8`
+- CHANGED `ProSoccerOnline.exe` - 330,528 bytes - SHA-256 `6349d58aa9ec00505250ae60e368bb4d10f22f8fb4c959fcce07722714a0aa42`
+- CHANGED `ProSoccerOnline/Binaries/Win64/ProSoccerOnline-Win64-Shipping.exe` - 103,488,800 bytes - SHA-256 `4374635eb49fc1d2f8e6befaeaa75839ae5ee385476af8cf2a49e2baf837ecf6`
+- CHANGED `ProSoccerOnline/Binaries/Win64/dsound.dll` - 192,808 bytes - SHA-256 `4a1033e30f78c8a42baaad4234c2a04d24fc1bf6279f805b59e6484ddcd3757e`
+- CHANGED `ProSoccerOnline/Binaries/Win64/psoac.dll` - 224,544 bytes - SHA-256 `61e95c82f3ffd5d011db4800376dca10ae74b9a40517b6e2b4dd3abd565ad160`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 6,154,974,980 bytes - SHA-256 `41b6fb45b95cfad9d3f5b197bc6b3d597e9cedaaa1908786ba855638a4f3ee24`
+
+Signed list SHA-256 `18ec9044ea1da9fc2eaf99e646eae0af2828ed34818ab7b002810281eec5fce2`
+
+Signature `fc68e61e9484c57d7d7ff34a107cea3d79c38d9c5b95a9f85540f10668af34f68914f2eff51cd1442537cef1709b82233e185a5bf3b353aa64f13c27fd41c34b`
+
+## 2026-12-25 - PSO-FILES-1 - version 74 - launcher 52
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,556,584 bytes - SHA-256 `1ebcf60905b6675b9d4ba27c1ca53666f46e430c6c826badfb35de09ac75ff6f`
+
+Signed list SHA-256 `3abbe6a6b87ce29abc5bd01423467ad960d680aaa27ccbb70c9a98364d37e012`
+
+Signature `108b5d3249e32163eb750a9483838270aa657c38c122c81cd910e40220f44ffcb35a323c801bed05be40d368f9b03e4b9e555e4137b6d6e4fed297c12ee3ac95`
+
 ## 2026-12-22 - PSO-FILES-1 - version 73 - launcher 51
 
 Only the launcher changed. All game files are identical to the previous list.

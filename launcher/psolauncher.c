@@ -43,7 +43,7 @@
  * Build 40 (2026-12-13): ONE game pak, updates are small downloads, like the original game. A file with "pc": 1 in the list has a
  * piece list on Cloudflare ("<sha1>.pc"); pieces the player already has are copied from his own paks, only the rest is downloaded.
  * The old add-on paks (ProSoccerOnline-WindowsNoEditor_*.pak) that the signed list no longer names are removed afterwards. */
-#define PSO_BUILD 51          /* launcher build number (the self-update compares it) */
+#define PSO_BUILD 52          /* launcher build number (the self-update compares it) */
 #ifndef UNICODE
 #define UNICODE          /* (the build command also passes -DUNICODE) */
 #endif
@@ -104,7 +104,8 @@ static wchar_t *g_notes;
 static volatile LONGLONG g_done, g_total;
 static volatile int g_installed_once;
 static HWND g_wnd;
-static wchar_t g_server[128] = DEFAULT_SERVER, g_base[MAX_PATH], g_game[MAX_PATH];
+static wchar_t g_server[128] = DEFAULT_SERVER, g_base[MAX_PATH], g_data[MAX_PATH], g_old_base[MAX_PATH], g_game[MAX_PATH];   /* build 52: g_data = g_base\\Launcher, the launcher's own files */
+#include "tidy.h"
 #define BACKUP_SERVER L"zz9ix4q4xh.execute-api.us-east-1.amazonaws.com"   /* build 46g: last-resort backup way in (AWS, not Cloudflare) for players blocked from the start; a "backup" from /launcher/info (saved as backup=) wins */
 static volatile int g_onbk;                    /* build 46g: this run talks to the backup way in (answers of at most 10 MB / 30 s: files come in 8 MB pieces) */
 static wchar_t g_backup[128] = BACKUP_SERVER, g_primary[128];   /* g_backup: also learned from /launcher/info "backup" and kept as backup= */
@@ -370,7 +371,6 @@ static const wchar_t *const LANG_TR[][2] = {
     { L"Phoenix needs the current signed game update. Check for updates and try again.", L"Phoenix için güncel imzalı oyun güncellemesi gerekiyor. Güncellemeleri kontrol edip tekrar dene." },
     { L"Phoenix files are missing or have changed. Repair the game and try again.", L"Phoenix dosyaları eksik ya da değişmiş. Oyunu onarıp tekrar dene." },
     { L"Repair the game to restore the current verified psoac.dll.", L"Doğrulanmış güncel psoac.dll dosyasını geri yüklemek için oyunu onar." },
-    { L"Could not start Phoenix. Repair the game files and try again.", L"Phoenix başlatılamadı. Oyun dosyalarını onarıp tekrar dene." },
     { L"Close the game and check access to your team saves before trying again.", L"Oyunu kapat, takım kayıtlarına erişimin olduğunu kontrol et ve tekrar dene." },
     { L"The connection dropped while loading the file list. Trying again...", L"Dosya listesi yüklenirken bağlantı koptu. Tekrar deneniyor..." }
 };
@@ -592,7 +592,7 @@ static int file_info(const wchar_t *path, LONGLONG *size, LONGLONG *mtime) {
 }
 
 static void load_cache(void) {
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base);   /* build 26: SHA-256 (files.cache had SHA-1); build 36: 1.6.4's own */
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_data);   /* build 26: SHA-256 (files.cache had SHA-1); build 36: 1.6.4's own */
     FILE *f = _wfopen(path, L"r"); if (!f) return;
     char line[600];
     g_cache = calloc(4096, sizeof(CacheEnt));
@@ -603,7 +603,7 @@ static void load_cache(void) {
     fclose(f);
 }
 static void save_cache(void) {
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base);   /* build 26: SHA-256 (files.cache had SHA-1); build 36: 1.6.4's own */
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_data);   /* build 26: SHA-256 (files.cache had SHA-1); build 36: 1.6.4's own */
     FILE *f = _wfopen(path, L"w"); if (!f) return;
     for (int i = 0; i < g_nfiles; i++) {
         wchar_t fp[MAX_PATH * 2]; LONGLONG s, mt;
@@ -789,7 +789,7 @@ static int s256_ready(void) {                                   /* picks the qui
 typedef struct { LONGLONG s, mt; int n; unsigned char *pw; uint32_t (*st)[8]; } PcRec;
 static PcRec g_rec;                                             /* (only the worker uses this, inside g_gamecs) */
 static uint32_t (*g_hst)[8]; static int g_hstn;                 /* the states of the last full check */
-static void rec_path(wchar_t *o) { swprintf(o, MAX_PATH * 2, L"%ls\\" PCREC_NAME, g_base); }
+static void rec_path(wchar_t *o) { swprintf(o, MAX_PATH * 2, L"%ls\\" PCREC_NAME, g_data); }
 static void rec_delete(void) { wchar_t rp[MAX_PATH * 2]; rec_path(rp); DeleteFileW(rp); }
 static int rec_load(const FileEnt *e, const wchar_t *fp) {      /* 1 = g_rec is about the file that is there now */
     wchar_t rp[MAX_PATH * 2]; char line[600], p[400] = ""; LONGLONG s, mt; int ok = 0; FILE *f;
@@ -823,7 +823,7 @@ static void rec_save(const FileEnt *e, const wchar_t *fp, const unsigned char *p
 }
 /* build 44: a check that was stopped (launcher closed, PC restarted) goes on where it was: every 3 s the states so far are kept in
  * "files164.check", good only for this file with this size and time stamp and this signed hash. */
-static void ck_path(wchar_t *o) { swprintf(o, MAX_PATH * 2, L"%ls\\files164.check", g_base); }
+static void ck_path(wchar_t *o) { swprintf(o, MAX_PATH * 2, L"%ls\\files164.check", g_data); }
 static void ck_delete(void) { wchar_t cp[MAX_PATH * 2]; ck_path(cp); DeleteFileW(cp); }
 static void ck_save(const FileEnt *e, const wchar_t *path, LONGLONG s, LONGLONG mt, int cnt) {
     wchar_t cp[MAX_PATH * 2]; FILE *f; ck_path(cp); if (!(f = _wfopen(cp, L"wb"))) return;
@@ -912,7 +912,7 @@ static void llog(const char *fmt, ...) {
     if (InterlockedIncrement(&g_lines) > 200) return;
     if (!g_lcs_ok) { InitializeCriticalSection(&g_lcs); g_lcs_ok = 1; }
     EnterCriticalSection(&g_lcs);
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\launcher.log", g_base);
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\launcher.log", g_data);
     FILE *f = _wfopen(path, g_lines == 1 ? L"w" : L"a");
     if (f) { SYSTEMTIME t; GetLocalTime(&t); fprintf(f, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond);
         va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap); fputc('\n', f); fclose(f); }
@@ -1097,7 +1097,7 @@ static int pc_apply(FileEnt *e) {
     /* it is the file the owner signed: now - and only now - into the pak. What was remembered about the old one goes first. */
     z.QuadPart = e->s;
     if (e->s > g_rec.s && (!SetFilePointerEx(o, z, NULL, FILE_BEGIN) || !SetEndOfFile(o))) { llog("%s: no room to grow (error %lu)", e->p, GetLastError()); goto out; }
-    rec_delete(); swprintf(cp, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(cp);
+    rec_delete(); swprintf(cp, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_data); DeleteFileW(cp);
     for (int i = k; i < n; i++) { DWORD l = (DWORD)pc_len(e, i);
         if (!pc_same(e, i) && (!rd_at(w, (LONGLONG)i * PC_M, buf, l) || !wr_at(o, (LONGLONG)i * PC_M, buf, l))) { llog("%s: couldn't be written (error %lu)", e->p, GetLastError()); goto out; } }
     if (e->s < g_rec.s && (!SetFilePointerEx(o, z, NULL, FILE_BEGIN) || !SetEndOfFile(o))) goto out;
@@ -1269,8 +1269,10 @@ static int pc_download(FileEnt *e, const wchar_t *url) {
 /* the old add-on paks must go once the one pak is in, or the game would still load them over it. Only our own names
    (ProSoccerOnline-WindowsNoEditor_*.pak in the folder of a file with a piece list) that the signed list doesn't name,
    and ZZZ_PSO_3_P.pak - the add-on's name in the first 1.6.4 lists (8-9 Dec 2026), left on those PCs ever since. */
+#include "gone.h"
 static void drop_old_paks(void) {
     if (!g_signed) return;
+    drop_gone();                                             /* build 52 */
     for (int i = 0; i < g_nfiles; i++) {
         if (!g_files[i].pc || g_files[i].need) continue;
         const char *sl = strrchr(g_files[i].p, '/'); if (!sl) continue;
@@ -1432,7 +1434,7 @@ static DWORD WINAPI small_thread(LPVOID u) {           /* takes the next small f
 }
 
 static void save_state(void) {
-    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base);
+    wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_data);
     FILE *f = _wfopen(path, L"w"); if (f) { fprintf(f, "version=%d\n", g_version); fclose(f); }
 }
 
@@ -1492,52 +1494,10 @@ static int windows_online(void) {                                /* what Windows
     if (SUCCEEDED(hi)) CoUninitialize();
     return res;
 }
-/* build 40: this PC's DNS can't find the server. The launcher gets around it by itself (dns_fix) but the game can't, so the player is
-   asked whether the launcher may set this PC's DNS to Cloudflare's 1.1.1.1. On Yes the launcher starts itself once more with Windows'
-   own permission question ("--setdns"); that copy changes the DNS of the adapter the internet goes through and ends. */
-typedef struct { ULONG Version; ULONG64 Flags; PWSTR Domain, NameServer, SearchList; ULONG RegistrationEnabled, RegisterAdapterName, EnableLLMNR, QueryAdapterName; PWSTR ProfileNameServer; } PsoDnsSet;   /* Windows' DNS_INTERFACE_SETTINGS */
-static DWORD run_netsh(const wchar_t *args) {
-    wchar_t cmd[600]; STARTUPINFOW si; PROCESS_INFORMATION pi; DWORD ec = 1; UINT n;
-    cmd[0] = L'"'; n = GetSystemDirectoryW(cmd + 1, MAX_PATH); if (!n || n >= MAX_PATH) return 1;
-    swprintf(cmd + 1 + n, 600 - 1 - n, L"\\netsh.exe\" %ls", args);
-    memset(&si, 0, sizeof si); si.cb = sizeof si; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
-    if (!CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) return 1;
-    WaitForSingleObject(pi.hProcess, 15000); GetExitCodeProcess(pi.hProcess, &ec); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
-    return ec;
-}
-static int set_dns_now(void) {                                   /* the "--setdns" copy (has Windows' permission); 0 = done */
-    HMODULE ip = LoadLibraryExW(L"iphlpapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32), da = LoadLibraryExW(L"dnsapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!ip) return 2;
-    DWORD (WINAPI *best)(DWORD, DWORD *) = (void *)GetProcAddress(ip, "GetBestInterface");
-    DWORD (WINAPI *best6)(void *, DWORD *) = (void *)GetProcAddress(ip, "GetBestInterfaceEx");
-    DWORD (WINAPI *to_luid)(ULONG, ULONG64 *) = (void *)GetProcAddress(ip, "ConvertInterfaceIndexToLuid");
-    DWORD (WINAPI *to_guid)(const ULONG64 *, GUID *) = (void *)GetProcAddress(ip, "ConvertInterfaceLuidToGuid");
-    DWORD (WINAPI *set)(GUID, const PsoDnsSet *) = (void *)GetProcAddress(ip, "SetInterfaceDnsSettings");      /* Windows 10 2004 and newer */
-    BOOL (WINAPI *flush)(void) = da ? (void *)GetProcAddress(da, "DnsFlushResolverCache") : NULL;
-    struct { short fam; unsigned short port; ULONG flow; unsigned char a[16]; ULONG scope; } v6 = { 23, 0, 0, { 0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11 }, 0 };   /* 2606:4700:4700::1111 */
-    wchar_t ns4[] = L"1.1.1.1,1.0.0.1", ns6[] = L"2606:4700:4700::1111,2606:4700:4700::1001", a[200];
-    DWORD idx = 0, idx6 = 0; ULONG64 luid = 0; GUID g; int done = 0, has6;
-    if (!best || best(0x01010101, &idx) || !idx) return 3;       /* the adapter the way to 1.1.1.1 goes through */
-    has6 = best6 && !best6(&v6, &idx6) && idx6 == idx;           /* it has IPv6 too: Windows asks an IPv6 DNS first, so that one is set as well */
-    if (set && to_luid && to_guid && !to_luid(idx, &luid) && !to_guid(&luid, &g)) {
-        PsoDnsSet st; memset(&st, 0, sizeof st); st.Version = 1; st.Flags = 0x0002 /* DNS_SETTING_NAMESERVER */; st.NameServer = ns4;
-        done = set(g, &st) == 0;
-        if (done && has6) { st.Flags = 0x0003 /* + DNS_SETTING_IPV6 */; st.NameServer = ns6; set(g, &st); }
-    }
-    if (!done) {                                                 /* older Windows, or the call refused: the same with Windows' netsh */
-        swprintf(a, 200, L"interface ipv4 set dnsservers name=%lu source=static address=1.1.1.1 validate=no", idx);
-        done = run_netsh(a) == 0;
-        if (done) {
-            swprintf(a, 200, L"interface ipv4 add dnsservers name=%lu address=1.0.0.1 index=2 validate=no", idx); run_netsh(a);
-            if (has6) { swprintf(a, 200, L"interface ipv6 set dnsservers name=%lu source=static address=2606:4700:4700::1111 validate=no", idx); run_netsh(a); }
-        }
-    }
-    if (flush) flush();
-    return done ? 0 : 4;
-}
+#include "win_safe.h"
 static void dns_offer(void) {
     static int asked;                                            /* once a run */
-    wchar_t me[MAX_PATH]; SHELLEXECUTEINFOW se; DWORD ec = 1; int ok = 0;
+    DWORD ec; int ok = 0;
     if (asked) return;
     asked = 1;
     if (MessageBoxW(g_wnd, TR(L"Windows on this PC can't find the PSO Phoenix server. That is a DNS problem, usually the internet provider's.\n\n"
@@ -1545,11 +1505,8 @@ static void dns_offer(void) {
                            L"Set this PC's DNS to Cloudflare (1.1.1.1) so the game can connect? Windows will ask for permission once.\n\n"
                            L"You can undo it at any time: Windows Settings > Network & internet > your connection > DNS server assignment > Automatic."),
                     L"PSO Phoenix Launcher", MB_YESNO | MB_ICONQUESTION) != IDYES) { llog("DNS question: No"); return; }
-    memset(&se, 0, sizeof se); se.cbSize = sizeof se; se.fMask = SEE_MASK_NOCLOSEPROCESS; se.hwnd = g_wnd; se.lpVerb = L"runas"; se.lpParameters = L"--setdns"; se.nShow = SW_HIDE;
-    if (!GetModuleFileNameW(NULL, me, MAX_PATH)) return;
-    se.lpFile = me;
-    if (!ShellExecuteExW(&se) || !se.hProcess) { llog("DNS question: Yes, but Windows' permission question was not accepted"); return; }
-    WaitForSingleObject(se.hProcess, 60000); GetExitCodeProcess(se.hProcess, &ec); CloseHandle(se.hProcess);
+    ec = dns_set();
+    if (ec == ERROR_CANCELLED) { llog("DNS question: Yes, but Windows' permission question was not accepted"); return; }
     for (int t = 0; !ec && t < 3 && !ok; t++) {                  /* does Windows find the server by itself now? */
         DWORD c2 = 0; char *i2;
         Sleep(t ? 4000 : 1500);
@@ -1736,6 +1693,7 @@ static DWORD WINAPI worker(LPVOID u) {
                 int again = g_rescan != 0;
                 if (!again && newer && (g_state == ST_READY || g_state == ST_CHECKING)) { if (InterlockedExchange(&g_play_pending, 0)) InterlockedExchange(&g_play_after, 1); again = 1; }      /* build 46: Play found an update: the game starts when it is in */     /* re-check files -> update */
                 if (!again && g_state == ST_CHECKING) {     /* build 24: the check after the game closed / after Play: nothing new */
+                    drop_gone();
                     set_status(ST_READY, L"Up to date \x2022 version %d", g_version);
                     queue_client(&g_play_pending);
                 }
@@ -1907,6 +1865,7 @@ static int ac_before_play(void) {
     LeaveCriticalSection(&g_gamecs);
     return !err;
 }
+#include "start_error.h"
 static void play_now(int dx11) {
     fr_let_go();                                  /* build 46: the friends list lets go of Steam before the game starts */
     if (game_running()) { if (!g_stay_open) ShowWindow(g_wnd, SW_HIDE); start_monitor(); return; }
@@ -1926,7 +1885,7 @@ static void play_now(int dx11) {
     STARTUPINFOW si = { sizeof si }; PROCESS_INFORMATION pi;
     si.dwFlags = STARTF_FORCEOFFFEEDBACK;
     if (!CreateProcessW(exe, ph_command(dx11,exe,cmd), NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
-        MessageBoxW(g_wnd,TR(L"Could not start Phoenix. Repair the game files and try again."),L"PSO Phoenix",MB_ICONERROR);
+        start_failed(GetLastError(), exe, dx11);
         return;
     }
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
@@ -3741,7 +3700,7 @@ static void frame(HWND h) {
 }
 
 /* ---- the player's choices: one small text file */
-static void settings_file(wchar_t *p) { swprintf(p, MAX_PATH * 2, L"%ls\\launcher-settings.txt", g_base); }
+static void settings_file(wchar_t *p) { swprintf(p, MAX_PATH * 2, L"%ls\\launcher-settings.txt", g_data); }
 #define LOOK_GEN 39                                                      /* the build that last changed the standard look; written into the settings as "lookgen=" */
 static int g_look_gen;                                                   /* the one the settings file was written under (0 = build 38 or older, or no file) */
 static void save_settings(void) {
@@ -3774,7 +3733,7 @@ static void load_settings(void) {
     FILE *f = _wfopen(p, L"rb"); if (!f) return;
     while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n")] = 0;
         if (!strncmp(line, "gamedir=", 8) && line[8]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 8, -1, w, MAX_PATH) > 3 && w[1] == L':') wcscpy(old, w); }
-        else if (!strncmp(line, "gamedir164=", 11) && line[11]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 11, -1, w, MAX_PATH) > 3 && w[1] == L':') { wcscpy(g_game, w); have164 = 1; } }
+        else if (!strncmp(line, "gamedir164=", 11) && line[11]) { wchar_t w[MAX_PATH]; if (MultiByteToWideChar(CP_UTF8, 0, line + 11, -1, w, MAX_PATH) > 3 && w[1] == L':') { wchar_t o[MAX_PATH * 2]; swprintf(o, MAX_PATH * 2, L"%ls\\Game164", g_old_base); if (_wcsicmp(w, o)) wcscpy(g_game, w); have164 = 1; } }   /* build 52: the old standard folder means the standard folder */
         else if (!strncmp(line, "oldasked=", 9)) g_old_asked = line[9] == '1';
         else if (!strncmp(line, "graphicsapi=", 12)) g_dx11 = !strcmp(line + 12, "11");
         else if (!strncmp(line, "stayopen=", 9)) g_stay_open = line[9] == '1';
@@ -3790,7 +3749,7 @@ static void load_settings(void) {
     fclose(f);
     /* build 36: the 2023 game's folder stays known (for the "delete the old version?" question). A player who had chosen
        their own folder for it gets 1.6.4 next to it, in "PSO 1.6.4" (never inside the old one) */
-    swprintf(def_old, MAX_PATH, L"%ls\\Game", g_base);
+    swprintf(def_old, MAX_PATH, L"%ls\\Game", g_old_base[0] ? g_old_base : g_base);
     if (old[0]) {
         size_t n = wcslen(old); while (n > 3 && old[n - 1] == L'\\') old[--n] = 0;
         wcscpy(g_old_game, old);
@@ -3959,8 +3918,8 @@ static void uninstall_game(HWND h) {
         wchar_t p[MAX_PATH * 2];
     g_installed_once = 0; g_auto_retry = 0; g_unin_left = r == 2;
     InterlockedExchange(&ac_installed, 0);
-        swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base); DeleteFileW(p);
-        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_base); DeleteFileW(p); rec_delete(); ck_delete();
+        swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_data); DeleteFileW(p);
+        swprintf(p, MAX_PATH * 2, L"%ls\\" CACHE_NAME, g_data); DeleteFileW(p); rec_delete(); ck_delete();
         free(g_cache); g_cache = NULL; g_ncache = 0;
         g_total = 0; g_done = 0; g_speed = 0; InterlockedExchange(&g_play_pending, 0); InterlockedExchange(&g_play_after, 0);
         InterlockedExchange(&g_rescan, 1);
@@ -4003,8 +3962,8 @@ static void ask_old_game(HWND h, int disk) {
     HCURSOR oldc = SetCursor(LoadCursor(NULL, IDC_WAIT));
     int left = 0, gone = 0; g_old_tops = 1; int r = uninstall_dir(dir, why, 500, &left, &gone); g_old_tops = 0;
     if (r == 1) { wchar_t p[MAX_PATH * 2];                                  /* the 2023 game's own records go too */
-        swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_STATE_NAME, g_base); DeleteFileW(p);
-        swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_CACHE_NAME, g_base); DeleteFileW(p); }
+        swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_STATE_NAME, g_old_base); DeleteFileW(p);
+        swprintf(p, MAX_PATH * 2, L"%ls\\" OLD_CACHE_NAME, g_old_base); DeleteFileW(p); }
     SetCursor(oldc); g_ui_busy = 0;
     llog("old 2023 game: delete result %d, %d left, folder %s", r, left, gone ? "removed" : "kept");
     if (!r) swprintf(msg, 1600, TR(L"Nothing was deleted in\n\n%ls\n\nWhy: %ls."), dir, why);
@@ -4586,7 +4545,7 @@ static DWORD WINAPI fr_thread(void *arg) {
             if (!sa) {                                                   /* the game's steam_api64.dll, used from a copy (the game's own file stays free for updates) */
                 wchar_t src[MAX_PATH * 2], dst[MAX_PATH * 2]; LONGLONG s1 = -1, s2 = -2, m1, m2;
                 swprintf(src, MAX_PATH * 2, L"%ls\\Engine\\Binaries\\ThirdParty\\Steamworks\\Steamv151\\Win64\\steam_api64.dll", g_game);
-                swprintf(dst, MAX_PATH * 2, L"%ls\\steam_api64.dll", g_base);
+                swprintf(dst, MAX_PATH * 2, L"%ls\\steam_api64.dll", g_data);
                 if (file_info(src, &s1, &m1) && (!file_info(dst, &s2, &m2) || s1 != s2)) CopyFileW(src, dst, FALSE);
                 if (file_info(dst, &s2, &m2)) sa = LoadLibraryExW(dst, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
                 if (sa) { mkpipe = (pipe_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_CreateSteamPipe"); conn = (user_fn)GetProcAddress(sa, "SteamAPI_ISteamClient_ConnectToGlobalUser");
@@ -4778,7 +4737,7 @@ static void fetch_banner(void) {
     if (!r) return;
     if (status_code(r) != 200) {                                    /* build 29: no banner on the server = the launcher's own picture (an old saved one goes) */
         DWORD sc = status_code(r); WinHttpCloseHandle(r);
-        if (sc == 404) { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\banner.img", g_base);
+        if (sc == 404) { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\banner.img", g_data);
             if (GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES) { DeleteFileW(p);
                 EnterCriticalSection(&g_imgcs); void *o = g_banner; g_banner = NULL; LeaveCriticalSection(&g_imgcs); if (o) GdipDisposeImage(o); PostMessage(g_wnd, WM_REFRESH, 0, 0); } }
         return; }
@@ -4792,7 +4751,7 @@ static void fetch_banner(void) {
     WinHttpCloseHandle(r);
     void *img = n ? load_image_mem(buf, (UINT)n) : NULL;
     if (img) {
-        wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\banner.img", g_base);
+        wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\banner.img", g_data);
         FILE *f = _wfopen(p, L"wb"); if (f) { fwrite(buf, 1, n, f); fclose(f); }
         EnterCriticalSection(&g_imgcs); void *o = g_banner; g_banner = img; LeaveCriticalSection(&g_imgcs);
         if (o) GdipDisposeImage(o);
@@ -5227,7 +5186,8 @@ static int bench_main(int argc, wchar_t **argv) {
 
 /* ------------------------------------------------------------ main */
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
-    if (wcsstr(GetCommandLineW(), L" --setdns")) return set_dns_now();     /* build 40: the copy dns_offer starts with Windows' permission; it only sets the DNS */
+    safe_dlls();                                                         /* first of all: DLLs only from System32 */
+    if (wcsstr(GetCommandLineW(), L" --setdns")) return 5;               /* launchers up to build 51 start this as administrator. Never again: they show how to do it by hand */
     (void)prev; (void)cmd;
     /* crisp on scaled displays (125% / 150% ...) */
     HMODULE u32 = GetModuleHandleW(L"user32.dll");
@@ -5244,7 +5204,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     int legacy = !wcscmp(a1, L"--uninstalltest") || !wcscmp(a1, L"--settingstest") || !wcscmp(a1, L"--pick") || !wcscmp(a1, L"--real");
     int tool = !legacy;
     if (argc >= 7 && !wcscmp(a1, L"--pctest")) {    /* build 40: a piece update against 127.0.0.1:8765 (stand-in for Cloudflare): --pctest <game folder> <path> <size> <sha1> <sha256> */
-        static FileEnt fe; wcsncpy(g_game, argv[2], MAX_PATH - 1); wcsncpy(g_base, argv[2], MAX_PATH - 1); wcscpy(g_cdn, L"127.0.0.1");
+        static FileEnt fe; wcsncpy(g_game, argv[2], MAX_PATH - 1); wcsncpy(g_base, argv[2], MAX_PATH - 1); wcscpy(g_data, g_base); wcscpy(g_cdn, L"127.0.0.1");
         WideCharToMultiByte(CP_UTF8, 0, argv[3], -1, fe.p, sizeof fe.p, NULL, NULL); fe.s = _wtoi64(argv[4]);
         WideCharToMultiByte(CP_UTF8, 0, argv[5], -1, fe.h, sizeof fe.h, NULL, NULL); WideCharToMultiByte(CP_UTF8, 0, argv[6], -1, fe.h2, sizeof fe.h2, NULL, NULL);
         fe.pc = fe.cdn = fe.need = 1; g_files = &fe; g_nfiles = 1; g_signed = 1;
@@ -5270,11 +5230,11 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
 #ifdef PSO_SHOT
     if (tool) { wchar_t tp[MAX_PATH]; if (!GetTempPathW(MAX_PATH, tp)) wcscpy(tp, L"C:\\"); swprintf(g_base, MAX_PATH, L"%lsUE4PSO-Phoenix-preview", tp); }
 #endif
-    CreateDirectoryW(g_base, NULL);
-    swprintf(g_game, MAX_PATH, L"%ls\\Game164", g_base);                /* build 36: 1.6.4's own folder ... */
-    swprintf(g_old_game, MAX_PATH, L"%ls\\Game", g_base);               /* ... and where the 2023 game was (unless the settings say another place) */
+    if (tool) { wcscpy(g_data, g_base); CreateDirectoryW(g_base, NULL); swprintf(g_game, MAX_PATH, L"%ls\\Phoenix", g_base); } else tidy_base(la, g_base, g_data, g_game);                /* build 36: 1.6.4's own folder ... */
+    swprintf(g_old_base, MAX_PATH, L"%ls\\UE4PSO", la);
+    swprintf(g_old_game, MAX_PATH, L"%ls\\Game", g_old_base);               /* ... and where the 2023 game was (unless the settings say another place) */
     if (!tool) {
-        { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_base);
+        { wchar_t p[MAX_PATH * 2]; swprintf(p, MAX_PATH * 2, L"%ls\\" STATE_NAME, g_data);
           g_installed_once = GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
         { wchar_t ini[MAX_PATH]; GetModuleFileNameW(NULL, ini, MAX_PATH);
           wchar_t *s = wcsrchr(ini, L'\\'); if (s) wcscpy(s + 1, L"PSOLauncher.ini");
@@ -5297,7 +5257,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
     if (!tool) { load_cache();
         if (!_wcsicmp(g_server,DEFAULT_SERVER)) eu_site=DEFAULT_SERVER;
         else if (!_wcsicmp(g_server,L"ru.pso-ue4.com")) eu_site=L"ru.pso-ue4.com";
-        { wchar_t bp[MAX_PATH * 2]; swprintf(bp, MAX_PATH * 2, L"%ls\\banner.img", g_base);
+        { wchar_t bp[MAX_PATH * 2]; swprintf(bp, MAX_PATH * 2, L"%ls\\banner.img", g_data);
           g_banner = load_image_file(bp); }                                  /* the server's picture for the picture panel, if it ever sent one (else every look shows its own) */
         g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
         if (!g_ses) g_ses = WinHttpOpen(L"UE4PSOLauncher/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
@@ -5326,7 +5286,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmd, int show) {
 #ifdef PSO_SHOT
     {   if (argv && argc >= 2 && !wcscmp(argv[1], L"--uninstalltest")) return uninstall_selftest();      /* build 34: the uninstall rules, on throw-away folders under %TEMP% */
         if (argv && argc >= 3 && !wcscmp(argv[1], L"--settingstest")) {  /* reads a settings file the way load_settings does (old "askupdates=" lines, the looks of build 34, unknown looks): --settingstest <folder with launcher-settings.txt> */
-            wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_game, L"(not set)"); wcscpy(g_old_game, L"(not set)"); g_old_asked = 0; g_stay_open = 0; g_anim_pref = 1;
+            wcsncpy(g_base, argv[2], MAX_PATH - 1); g_base[MAX_PATH - 1] = 0; wcscpy(g_data, g_base); wcscpy(g_game, L"(not set)"); wcscpy(g_old_game, L"(not set)"); g_old_asked = 0; g_stay_open = 0; g_anim_pref = 1;
             first_look();                                                    /* build 39: the same rule as the real start */
             wprintf(L"read: game164=[%ls] old2023=[%ls] oldasked=%d stayopen=%d animations=%d theme=%hs (%d)\n", g_game, g_old_game, g_old_asked, g_stay_open, g_anim_pref, THEMES[g_theme].id, g_theme);
             if (argc > 3) { g_theme = theme_by_id(!wcscmp(argv[3], L"flood") ? "floodlight" : "sayo"); wprintf(L"saved with theme=%hs", THEMES[g_theme].id); save_settings(); first_look(); wprintf(L" and read again: theme=%hs\n", THEMES[g_theme].id); }

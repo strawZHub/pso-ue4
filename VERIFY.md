@@ -13,17 +13,19 @@ certutil -hashfile xinput1_3.dll SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 51 (current)
+## Launcher - build 52 (current)
 
 ```
-SHA256:  1afa11a319c5319e826b75d827e7565a1cb177a585b006575c1bf9c411c3ec15
-file:    PSOLauncher.exe  (4,538,144 bytes, code-signed)
+SHA256:  1ebcf60905b6675b9d4ba27c1ca53666f46e430c6c826badfb35de09ac75ff6f
+file:    PSOLauncher.exe  (4,556,584 bytes, code-signed)
 built from: launcher/ at this commit + the launcher's pictures (art.h, gpu_icon.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-Build 51 is only for PSO Phoenix. The PSO UE4 switch is gone, and minimize and close are at the top right. A file list that arrives cut off is downloaded again. It keeps the EU connection check and the saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 52 keeps everything in one folder, shows why Windows did not start the game, never runs as administrator and removes game files a newer list no longer names. Like build 51 it is only for PSO Phoenix. The PSO UE4 switch is gone, and minimize and close are at the top right. A file list that arrives cut off is downloaded again. It keeps the EU connection check and the saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
 The exe carries a code signature with a time stamp (Windows: Properties > Digital Signatures), so a build of your own from this source always has another hash than the published file.
+Build 51 was the first one only for PSO Phoenix. SHA-256 `1afa11a319c5319e826b75d827e7565a1cb177a585b006575c1bf9c411c3ec15`, 4,538,144 bytes, code-signed.
+
 Build 50 added the EU connection check. SHA-256 `e4d5b2cf27a6a8f1b5773bea4e98af22e21d1bed24c07d731052fa6447b74ac8`, 4,630,304 bytes, code-signed.
 
 Build 49 added the graphics API switch. SHA-256 `4d3ad6115282c4a4fcdb52e1cb53d6868e8d92d296a5366f62fdfc165ba7176d`, 4,627,232 bytes, code-signed.
