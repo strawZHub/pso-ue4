@@ -2,6 +2,131 @@
 
 Every file list the PSO launcher (build 26+) accepts is signed by the server owner. The signing tool adds an entry here each time, automatically: what changed and the SHA-256 of every new or changed file. `file-list.txt` is the exact text of the newest signed list - check it with the public key in the README (`launcher/verify_file_list.py` does it for the live list).
 
+## 2026-12-26 - PSO-FILES-164 - version 61 - launcher 53
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,341,544 bytes - SHA-256 `1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647`
+
+Signed list SHA-256 `97d821e1126d8a7b0e77d8c69a2b8ea2a635d9eb43da49eb5da3ae7f5b6d4bd5`
+
+Signature `2cc0a453419ed55c11972a812884ec6b2ffd2d20f5a085ca5a2fa5ed40663ae221424c4dad9733e4e0ff7174449b6b2c7266ab50618c17021ef7afae61144a5e`
+
+## 2026-12-25 - PSO-FILES-164 - version 60 - launcher 52
+
+Phoenix game updates 59 and 60 together, already distributed before build 53.
+
+- CHANGED `ProSoccerOnline/Binaries/Win64/ProSoccerOnline-Win64-Shipping.exe` - 103,206,696 bytes - SHA-256 `98c3e3253723f47da39e9c19369a75bfde28f01d72510d36036058627848dbc5`
+- CHANGED `ProSoccerOnline/Binaries/Win64/psoac.dll` - 225,064 bytes - SHA-256 `d27e43babaf8ba18123e9e17d90efcd35757f8021683f9318fe27e3c8599a9b3`
+- CHANGED `ProSoccerOnline/Content/Paks/ProSoccerOnline-WindowsNoEditor.pak` - 1,496,223,129 bytes - SHA-256 `35966d450e4d8aeb266efb0a98482722e1701ab72c8708c7f1a02b2f85388e21`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef.pak` - 6,003,861 bytes - SHA-256 `c26ff7260312b10cf2659e048a0c7d8989f8e63a1069802265e47d2f67e65d85`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef_100_percent.pak` - 279,905 bytes - SHA-256 `5db46cebb4085976d52d9d27280fad10b64bdf50b768d3a61b23fc1cda01ed14`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef_200_percent.pak` - 386,884 bytes - SHA-256 `5de8af5fec935ffd1227b4d2c2be1afaba3aeaa334e842ab3f86a63bcf999e26`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef_extensions.pak` - 3,565,138 bytes - SHA-256 `0268ed1497f3951662efffb7f14a388c65fd14a1b4e477e8380a31dd9cc6872f`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/devtools_resources.pak` - 5,183,550 bytes - SHA-256 `86ca2607ee8256a55a7aa0b30b7ff3a3bef5c1c095d2e4310e7efda257bfd1c1`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/am.pak` - 317,735 bytes - SHA-256 `644d8494114542e0cc62f09c325b1504bfa8e63fbfa7e32f8d9e70375d21e5b6`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ar.pak` - 314,031 bytes - SHA-256 `78a728f45c5f0e245153656c277f452d7fa9670bf7d947f41d2a5b4434d21b91`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/bg.pak` - 366,595 bytes - SHA-256 `966f12b6bdfbccec17b3aaf41cd267b3b50adc08ebb9d4052bc056cf4a9a3c92`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/bn.pak` - 478,939 bytes - SHA-256 `baab6045ab40c9d0b9f684a70296d759033501981bc9dcd7d6f320e7ecefa4c0`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ca.pak` - 228,122 bytes - SHA-256 `fcf071199dff9eadf87088c8604a4e7feeb746b52f7a2250a4b4708c7c3253e1`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/cs.pak` - 231,572 bytes - SHA-256 `f6cbb6464f7a89c133d66c919c48227a6fa10285b3ccb5d87581f168584f6574`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/da.pak` - 207,739 bytes - SHA-256 `4834233e031169260acb8864a4fd6a35bd9f295f74ba39c88e56b8850d145c20`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/de.pak` - 226,211 bytes - SHA-256 `b2b3f9a080951e1b42447f6fab93ba70f3f18dfb2618b3bb7a9bcd03ac21f1d5`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/el.pak` - 402,687 bytes - SHA-256 `73245db3afa2d270533773e35f15cda1d4d09a8fe6f2f8a05bd9b117c760b8d5`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/en-GB.pak` - 186,958 bytes - SHA-256 `3cb1ae145de1892ce5c1dc4ecc00a247f32de71d04c3720de49c800c48be6073`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/en-US.pak` - 186,991 bytes - SHA-256 `de2958f810539e85e770f4dec86ff880dc0223cd36071d5b1ab4eea2052b6fa0`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/es-419.pak` - 224,532 bytes - SHA-256 `0e97ee85938625a9a317cd35b66501b02ce56bba0e36ab79d59e76bad6635aa9`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/es.pak` - 228,808 bytes - SHA-256 `4515a47223a992a72d4cf5cb6f1b290eecc499e96b00e01c71942e20ba8e12d4`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/et.pak` - 202,214 bytes - SHA-256 `9b3839f55f186318e257a07149a07caa2a2171b8a740cd251c245323c8a7524f`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fa.pak` - 321,134 bytes - SHA-256 `a0e38afc45902bae2e2ead3e51972495558fd75e420ad8a05752c76c5c3df5a3`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fi.pak` - 211,980 bytes - SHA-256 `a31ce159b03a3ea1dc144d14e31b5525bddc28e9bce366713c7e90580ef3df8c`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fil.pak` - 232,070 bytes - SHA-256 `4128934b8dc6fbc90d7d68bd926bd63006ed9869f77ec9a7b78434903fadd18e`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fr.pak` - 243,625 bytes - SHA-256 `7d2f5a575e6090cc15d28ca2c20723310528278f89bacb31c0cb5d918fec929e`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/gu.pak` - 451,818 bytes - SHA-256 `b62fe556a941b1ca2cc89bc36508694fb61cf145a2e2bcc505ef1aabb9a60993`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/he.pak` - 265,463 bytes - SHA-256 `600fc783659a765efb3086a992f1f5c7e780687bd4cab67fca41c8115582e57d`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/hi.pak` - 460,810 bytes - SHA-256 `8e5021c07399ae0f28a4b3816f6606fe161347e65d1a7d01f5ed57ba4377a535`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/hr.pak` - 217,428 bytes - SHA-256 `ba334953f117ade947420c5f58fd21623a1979b4a7821267bdeff7e1d0ca8c26`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/hu.pak` - 239,083 bytes - SHA-256 `c449703b65f0796b298cb2f932166cbc0acecb2a061e2d3c823724825877f4aa`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/id.pak` - 201,977 bytes - SHA-256 `788c6504013495df3ade34f2a8fb81c1fea1bb49351879d56f587680f807a78e`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/it.pak` - 220,397 bytes - SHA-256 `39c6b3f68f5bd3dabffc7b907e9cc026ee037d5cb9dc36fb1f3dec38f299af29`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ja.pak` - 270,807 bytes - SHA-256 `f9fa579100cbe58df0f06f39bf7c4719aea9af8d6b5e01bf7b91a9793b653154`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/kn.pak` - 519,415 bytes - SHA-256 `8339140afdec8f08aba5cf4c87474bd4e4e420293c6332833b9821dc713de290`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ko.pak` - 230,850 bytes - SHA-256 `4eb2136286e136dd0c0490e8163607fa8f5dc3eb804802ca5ca05302d5691745`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/lt.pak` - 234,416 bytes - SHA-256 `80fd3e71172cfd78d360eaa9b7a157beaa5c128ac64a1fb784cec49701b88207`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/lv.pak` - 234,204 bytes - SHA-256 `73c17bc97d8173949aab0a9748d86b934c14e0418ee8ec314102a5fed40ec5d2`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ml.pak` - 567,612 bytes - SHA-256 `db9928f514679e50a41e19bbbc582042ec8ca9fb6cd8088abe594af56b83bb18`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/mr.pak` - 456,368 bytes - SHA-256 `05d3620c0fcb083647fae506a4e084add864434c5e9d35b23671e6aecf733de1`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ms.pak` - 208,619 bytes - SHA-256 `29800443a6afc617029c61c5f825814ecc08ee2ae50f4d06cd3d233a1cf78154`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/nb.pak` - 205,047 bytes - SHA-256 `ece4d7ffe733ee39d1d12f4999fdcd4cc33c96fbf93f86d64c0a93253737f9fc`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/nl.pak` - 215,699 bytes - SHA-256 `d1803e3c6d64050fc5a16c5168a99e3165b1137a2a676af2709c3ae13083cac5`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/pl.pak` - 225,555 bytes - SHA-256 `ffcad2748416d25b0e23114e620bfec21be3c8c0dbd7fce3495535cb42e30da8`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/pt-BR.pak` - 221,133 bytes - SHA-256 `649de1c7b2b78d4a647ee3426e36ab93a379c5e7060933419d5f28493236efa3`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/pt-PT.pak` - 223,472 bytes - SHA-256 `335df6ef67e6f7346426f7f108498cdf0c49b748ceeab4eb4f4a53eed3882ae9`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ro.pak` - 229,091 bytes - SHA-256 `2807da4230c77df6188ce6607486d499290ecf8daca118b3925fc2a3dd52f902`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ru.pak` - 351,003 bytes - SHA-256 `2667857778df720e0768c05c55eb46485f5477169dc716e3b1b5bdbf8fea2c86`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sk.pak` - 237,218 bytes - SHA-256 `fea92269172e1e38ba3d1e3400d1de989364bab5d49334aed5352e24b8cb640b`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sl.pak` - 217,919 bytes - SHA-256 `2fc6a7bbac450cb583bef9b12d21ca43a31205865faf2352982a29adeb44fc4e`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sr.pak` - 341,731 bytes - SHA-256 `9a0e5008633ebe6270bd3101f09a764dff12b4f4118c763f9998c3f432b6b829`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sv.pak` - 206,145 bytes - SHA-256 `935d6d3968fa20c7e6e10865e8ecee15a2bb8363a28e4470fbea8e16942b085e`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sw.pak` - 209,319 bytes - SHA-256 `fe2502a37371ea88acc8d6e75c16e764cc1212f9ed4142079a0d5dbe8e7f2669`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ta.pak` - 527,387 bytes - SHA-256 `70049a6dd560d54b94705e084d638c231f324aad726122d013396f9e976f8f0c`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/te.pak` - 503,299 bytes - SHA-256 `b959a78fb5cfc0239eb94f15530402ce9aee0ca61ab7e0d763edb3ead0423fd1`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/th.pak` - 438,108 bytes - SHA-256 `25e4775efabcc22b87e02c393cebd85ef39fe24790a9c83b96dcddab80501ba6`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/tr.pak` - 221,774 bytes - SHA-256 `0fe9c7b8849c9e386c34215e7544afbaac04360896e6dd79d206511ab6a78e37`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/uk.pak` - 358,245 bytes - SHA-256 `d31fa0678019ffe21d693ab809800a127d9585c9d21eba55094299396c61d448`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/vi.pak` - 254,300 bytes - SHA-256 `6c42b4810b9ff2bc6deece746385d0ab8bba1c4ac213be8bf6007dbe990b8059`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/zh-CN.pak` - 190,714 bytes - SHA-256 `24938e63e4d487c96bc74d17a76629c837db11dc3adbf4cba58c90cdd6ae5645`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/zh-TW.pak` - 192,079 bytes - SHA-256 `7bedce5280dd86b5ed52b950a0b39b5349e7e8b3123e23027230469341327e0e`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/chrome_elf.dll` - 547,840 bytes - SHA-256 `8a06b6f35fde228a7aa55ce6d6a4cc84a0c3443468d618850a868ce4e56909bb`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/d3dcompiler_43.dll` - 2,106,216 bytes - SHA-256 `2f23182ec6f4889397ac4bf03d62536136c5bdba825c7d2c4ef08c827f3a8a1c`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/d3dcompiler_47.dll` - 4,488,904 bytes - SHA-256 `d82f77d802ff05d4da0c82335a05613604da243513faa7fb145aaad0119bddb5`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/icudtl.dat` - 10,130,560 bytes - SHA-256 `51b93e0bc7e6d697ccc29703e2ebc9210c231c931fe764c372e5ba0d26098d3b`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/libEGL.dll` - 92,672 bytes - SHA-256 `63580999b8210315b664e7742b6d4f59e587d20b4d0826072a5ef311c6f25b74`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/libGLESv2.dll` - 3,922,432 bytes - SHA-256 `99f261fa5a69dd2b3bd6192aaf72a0d9f88d769a311fac87963658a7573ec669`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/libcef.dll` - 98,275,328 bytes - SHA-256 `801f122c61770d97af98f560e16b6279e3b65ba4eec0d9e1786f691b1bddf7a2`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/natives_blob.bin` - 246,209 bytes - SHA-256 `20210a0e530832a0267d584015eecb331c2ac0d841faf7b36feb9d326c32c113`
+- REMOVED `Engine/Binaries/ThirdParty/CEF3/Win64/snapshot_blob.bin` - 1,562,112 bytes - SHA-256 `8d6b166f4fb2a3910f0dd1958850cbf101a8f4b60823e324d57626383561dd19`
+- REMOVED `Engine/Binaries/ThirdParty/NVIDIA/GeForceNOW/Win64/GfnRuntimeSdk.dll` - 3,212,640 bytes - SHA-256 `e741479b13faab35b34a60bd9e8b09791ea57d260a9336b44916e73ba2246d30`
+- REMOVED `Engine/Binaries/ThirdParty/NVIDIA/NVaftermath/Win64/GFSDK_Aftermath_Lib.x64.dll` - 1,425,920 bytes - SHA-256 `516e14af41a91fe960363728965f354aecc06bcdfaef6bcb45dd3537ede09195`
+- REMOVED `Engine/Binaries/ThirdParty/OpenXR/win64/openxr_loader.dll` - 622,592 bytes - SHA-256 `2ae94572256dfd6d7e992a4474797d8cfe14cf3c030b2040a5b91a7d7bdfd8d8`
+- REMOVED `Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Destructible_x64.dll` - 2,009,600 bytes - SHA-256 `82b315e6d6af95914c406285d197319d9243fb664e6f45dcb21a9f2f5e43192b`
+- REMOVED `Engine/Binaries/Win64/UnrealCEFSubProcess.exe` - 3,693,568 bytes - SHA-256 `0499c4073b070710da3cf39ecb7abae803a8dfbe74fb2a5d7b81bbd146c46f49`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-auth.dll` - 229,888 bytes - SHA-256 `49845ef1bd0b0ac357697595379f884571b6090ba559afef2b57cb4133875929`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-cal.dll` - 66,048 bytes - SHA-256 `9e4bbe44307638075b69a7de731cc7cfd9699820e2ccd4961010b9529f606a9b`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-common.dll` - 286,720 bytes - SHA-256 `94b0bf227c36f5ad163fcfde89c201359a598e92f76492589e4eb26d0f70405e`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-compression.dll` - 41,472 bytes - SHA-256 `7f121f9afa5fbf7ac31b0cda7011dbcd0f50bdd3c224a0d7a9f53e9aa924b46f`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-event-stream.dll` - 124,928 bytes - SHA-256 `2345d18edcb0ab9ad30fef9133c78e64cc013f17f82117c85ad663a82a6946df`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-http.dll` - 435,200 bytes - SHA-256 `13874258f8eb929cc5fd11b14331c3300d407b64cb8c5f257aa08c65aae5836b`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-io.dll` - 352,768 bytes - SHA-256 `4b22c7e3521f5d2d15eda65d258af5a017740f0bae4fac337b58907cd7743efb`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-mqtt.dll` - 311,296 bytes - SHA-256 `fa0f8c46f379f88267a0e66389e54395ecd13276c115887e37b4a36d1ee083fa`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-s3.dll` - 178,176 bytes - SHA-256 `46453ef5d19a75fc54990e8b54cdf723063fe21954cdcf6a619ce1a4fc789d38`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-c-sdkutils.dll` - 124,928 bytes - SHA-256 `ca269c5eff47bc090c2c4f0430f1b45b841ba46ac5ddc39c823d04ef489d040e`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-checksums.dll` - 76,800 bytes - SHA-256 `b944fa11365722cb3128b3f8b5d462cd9fef9daa1d498fb9f7eaa7b7ae8ef0aa`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-cpp-sdk-core.dll` - 1,888,768 bytes - SHA-256 `2dfc995ccf4c6efd1ba52469b2ab4549d47ddc07677cf55b16e75a20d5950a11`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-cpp-sdk-gamelift.dll` - 3,068,928 bytes - SHA-256 `51890a8bddc079de1c801c2eb2526ed31f1bd3331337d7140b97831be7de669e`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftClient/Source/ThirdParty/AwsGameLiftClientLibrary/Lib/Win64/aws-crt-cpp.dll` - 638,976 bytes - SHA-256 `dc9d54691de46b08c1433045e7608e0f25f9a9ea3cc24dcdc2672d7e77a51b38`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftServer/Source/ThirdParty/AwsGameLiftServerLibrary/Lib/Win64/aws-cpp-sdk-gamelift-server.dll` - 1,250,816 bytes - SHA-256 `9098378b91b2fb15e8a408c079ed661c343a29c181ff33e40a647346f035ea5d`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftServer/Source/ThirdParty/AwsGameLiftServerLibrary/Lib/Win64/libcrypto-1_1-x64.dll` - 3,410,432 bytes - SHA-256 `60858bb57ade152a047e9a822d6e8cff5cda17885e786792fe4ec620edd36d84`
+- REMOVED `Engine/Plugins/Marketplace/AwsGameLiftServer/Source/ThirdParty/AwsGameLiftServerLibrary/Lib/Win64/libssl-1_1-x64.dll` - 683,008 bytes - SHA-256 `a665332588c0fc919b9fa4af5e05b89dbc10114736e78f0757ee53049d246b05`
+- REMOVED `ProSoccerOnline/Binaries/Win64/OpenImageDenoise.dll` - 49,771,408 bytes - SHA-256 `11213c268e6c67262d48e7351e1f6c196acbb91a9a1cf059d4d758c34368f08a`
+- REMOVED `ProSoccerOnline/Binaries/Win64/dsound.dll` - 192,808 bytes - SHA-256 `4a1033e30f78c8a42baaad4234c2a04d24fc1bf6279f805b59e6484ddcd3757e`
+- REMOVED `ProSoccerOnline/Binaries/Win64/steam_appid.txt` - 7 bytes - SHA-256 `fbbe53b8ae22e1881b2be80b3e18287356e940ed0460e14258dffddf511a74c8`
+- REMOVED `ProSoccerOnline/Binaries/Win64/tbb12.dll` - 383,856 bytes - SHA-256 `061f3b283b3e5b24c5ac45772ee19e2f4b24cdacb3ff8ae4f815fe62836e5a45`
+
+Signed list SHA-256 `559a86ca9dc1cb90f2be12dc1d484369f8e18660ea4f4115b9792879e23dde07`
+
+Signature `a41b282bc5c95e056a7d4bafd85061da200c7ef3fc46d01487e75295bce37dfaa8441183880369d735bba0003b3421e89f41ddb65f8e4a3c3e22a89a335a2b0b`
+
+## 2026-12-26 - PSO-FILES-1 - version 75 - launcher 53
+
+Only the launcher changed. All game files are identical to the previous list.
+
+- CHANGED `@launcher` - 4,341,544 bytes - SHA-256 `1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647`
+
+Signed list SHA-256 `b3d748a2fed0e6d80eaffe893ac7bf3ca47869cb276d0a4dd647a9366fe2b088`
+
+Signature `cff3a7e06d842d048fb6bf00b2483203be317ec24c8599192033495f5754c39e3262111a4d7696d790fad5be7adc5f7ffa0a4bf75ee799e05a6b64bb8929186b`
+
 ## 2026-12-25 - PSO-FILES-164 - version 58 - launcher 52
 
 Only the launcher changed. All game files are identical to the previous list.
