@@ -8,7 +8,6 @@ Windows, in a terminal, in the folder with the file:
 
 ```
 certutil -hashfile PSOLauncher.exe SHA256
-certutil -hashfile xinput1_3.dll SHA256
 ```
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
@@ -21,6 +20,8 @@ file:    PSOLauncher.exe  (4,341,544 bytes, code-signed)
 built from: launcher/ at this commit + the launcher's pictures (art.h, gpu_icon.h, app.ico)
 compiler: ziglang 0.17.1
 ```
+
+VirusTotal: [0 of 70](https://www.virustotal.com/gui/file/1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647) on December 25, 2026.
 
 Build 53 is the same source as build 52, linked without debug information (`-s`). Since build 52 the launcher keeps everything in one folder, shows why Windows did not start the game, never runs as administrator and removes game files a newer list no longer names. Like build 51 it is only for PSO Phoenix. The PSO UE4 switch is gone, and minimize and close are at the top right. A file list that arrives cut off is downloaded again. It keeps the EU connection check and the saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
 The exe carries a code signature with a time stamp (Windows: Properties > Digital Signatures), so a build of your own from this source always has another hash than the published file.
@@ -58,7 +59,9 @@ The launcher's pictures (the big header image, background, logo and icon) are no
 rebuild from this source with your own pictures will differ from the release only in those embedded pictures.
 Everything the launcher *does* is the code in `launcher/`.
 
-## Add-on (xinput1_3.dll)
+## Old add-on (xinput1_3.dll)
+
+Phoenix doesn't use this file. This part is about the earlier PSO UE4 version.
 
 The add-on build is **reproducible**: compile `addon/` with the exact compiler and you get a byte-for-byte
 identical file.
@@ -73,9 +76,6 @@ The code in `addon/` at this commit builds to:
 SHA256:  b6202fd850ff0d92b978e59f04bb72c032375c2a5c2e46d0a52d5f67527c1b4f
 file:    xinput1_3.dll
 ```
-
-Note: the add-on code in `addon/` is from an earlier release; an update matching the add-on players run today
-is coming in a later commit. Until then, the hash of the current add-on will not match a build of this folder.
 
 ## What's not here
 
