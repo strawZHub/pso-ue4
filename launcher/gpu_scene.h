@@ -9,7 +9,7 @@
 #define C_S gc(0xEBEBF5, ph_style() ? .80f : .62f)
 #define C_T gc(0xEBEBF5, ph_style() ? .67f : .38f)
 #define C_W(a) gc(0xFFFFFF, (a))
-enum { PG_PLAY = 1, PG_NOTES = 2, PG_SRV = 4, PG_GEN = 8, PG_GLS = 16, PG_SET = 24 };
+enum { PG_PLAY = 1, PG_NOTES = 2, PG_GEN = 4, PG_GLS = 8, PG_SET = 12 };
 enum { K_GLASS, K_WHITE, K_SEL, K_SOLID, K_KNOB, K_DOME };
 
 /* ---- springs (an Apple spring: response, damping), stepped four times a frame */
@@ -44,8 +44,8 @@ typedef struct { Sp g; int kn; float cy; } ScSl;
 static ScTog sc_tg[3]; static ScSl sc_sl[5];
 typedef struct { wchar_t c, o; Sp p; } RCell;
 typedef struct { RCell cl[20]; int n; wchar_t s[20]; float w, sz; int al; } ScRoll;
-static ScRoll sc_ro[6];
-static View sc_v; static EuNow sc_e; static const wchar_t *sc_odd;
+static ScRoll sc_ro[2];
+static View sc_v;
 static int sd_dl, sd_armed, sd_go, sd_live, sd_glyph, sd_frn, sd_frmore, sd_frst, sd_lang = -1; static wchar_t sd_label[128], sd_hero[200], sd_fr[8][48], sd_lob[16], sd_inm[16];
 typedef struct { short kind, lines; float y; wchar_t *t; } NPara;
 static wchar_t *nt_buf; static NPara nt_p[600]; static int nt_n; static float nt_H = 418; static unsigned nt_gen; static const wchar_t *nt_src; static size_t nt_len; static int nt_empty = -1;
@@ -61,12 +61,11 @@ typedef struct {
 } ScObj;
 #define SC_MAX 240
 static ScObj sc_o[SC_MAX]; static int sc_n; static ScObj *sc_c;
-static int o_rowhl[4], o_dischl, o_heroic, o_play, o_eu, o_on, o_fr, o_vchip, o_eub, o_nab, o_stb, o_styhl[6], o_mhl[2], o_winhl[2], o_chg, o_btn[4];
+static int o_rowhl[3], o_dischl, o_heroic, o_play, o_on, o_fr, o_vchip, o_styhl[6], o_mhl[2], o_winhl[2], o_chg, o_btn[4];
 enum { O_SBG, O_ROWHL, O_DISCHL, O_SBGLOW, O_WINBG, O_WINHL, O_WINSYM, O_LOGO, O_NAV, O_DISC, O_STEAM, O_DROP,
        O_HEROGLOW, O_HEROIC, O_HEROICO, O_HERO, O_PLAY, O_PLAYLBL, O_PLAYDX, O_STAT, O_CHG, O_CHGLBL, O_DLBG, O_DLFG, O_TODAY,
-       O_EU, O_ON, O_FR, O_EUTXT, O_EURING, O_RCD, O_ONTXT, O_RLOB, O_RINM, O_DOT, O_PULSE, O_FRTXT,
+       O_ON, O_FR, O_ONTXT, O_RLOB, O_RINM, O_DOT, O_PULSE, O_FRTXT,
        O_NTITLE, O_VCHIP, O_VCHIPLBL, O_NCARD, O_NHEAD, O_NBODY, O_NSCROLL,
-       O_STITLE, O_EUB, O_NAB, O_STB, O_EUBTXT, O_EUBRING, O_RCDB, O_NATXT, O_NARING, O_STTXT, O_RLOB2, O_RINM2,
        O_SETTITLE, O_SEG, O_SEGLBL, O_SEGSEL, O_KGEN, O_GC1, O_GC1TXT, O_LANGBG, O_LANG, O_LANGSEL, O_TOGTR, O_TOGKN, O_KFILES, O_GC2, O_GC2TXT, O_BTN, O_BTNLBL, O_FOOT,
        O_KSTY, O_SC, O_STYHL, O_STYLES, O_KGLS, O_GC, O_GROWS, O_SLTR, O_SLFILL, O_SLKN, O_SLVAL, O_SWATCH,
        O_MENU, O_MENU2, O_MHL, O_MKICK, O_MROW, O_TOAST, O_TOASTLBL };
@@ -78,7 +77,7 @@ static int sd_rep;                                                       /* Repa
 static volatile LONG gg_game_seen;
 static DWORD WINAPI gg_probe(LPVOID u) {                                 /* looking for the game's process takes ~7 ms (a scan of every process): never on the */
     (void)u;                                                             /* drawing thread; here, once a second, only while Settings > General shows */
-    for (;;) { HWND w = g_wnd; int look = g_gpu && sc_page == 3 && w && IsWindowVisible(w) && !IsIconic(w);
+    for (;;) { HWND w = g_wnd; int look = g_gpu && sc_page == 2 && w && IsWindowVisible(w) && !IsIconic(w);
         if (look) InterlockedExchange(&gg_game_seen, game_running());
         Sleep(look ? 1000 : 250); }
     return 0;
@@ -107,11 +106,11 @@ static void sc_build(void) {
     sp_dx = sp_mk(GCR - 204 + dx_index() * 94, .42f, .74f); sp_menu = sp_mk(0, .5f, .72f);
     sp_playW = sp_mk(140, .42f, .78f); sp_scr = sp_mk(0, .32f, 1); sp_toast = sp_mk(0, .42f, .78f); sp_dlA = sp_mk(0, .4f, .9f); sp_dlP = sp_mk(0, .5f, 1);
     {   float g0[9] = { .30f, 1, 1, .85f, .55f, 0, .95f, .95f, .96f }; for (i = 0; i < 9; i++) sc_gv[i] = sp_mk(g0[i], .5f, .9f); }
-    {   float rw[6] = { 650, 650, 680, 680, 680, 680 }, rs[6] = { 30, 34, 34, 34, 34, 34 }; int ra[6] = { 0, 1, 1, 1, 0, 0 };
-        for (i = 0; i < 6; i++) { memset(&sc_ro[i], 0, sizeof sc_ro[i]); sc_ro[i].w = rw[i]; sc_ro[i].sz = rs[i]; sc_ro[i].al = ra[i]; } }
+    {   float rw[2] = { 680, 680 }, rs[2] = { 34, 34 }; int ra[2] = { 1, 1 };
+        for (i = 0; i < 2; i++) { memset(&sc_ro[i], 0, sizeof sc_ro[i]); sc_ro[i].w = rw[i]; sc_ro[i].sz = rs[i]; sc_ro[i].al = ra[i]; } }
     /* side bar */
     IT(O_SBG, 0, 2, 0, K_GLASS, .04f, -1); og(16, 1.15f, .55f, .38f); sc_c->sc0 = .985f; sc_c->ox = -16; sc_c->rise = 0;
-    for (i = 0; i < 4; i++) { o_rowhl[i] = IT(O_ROWHL, i, 2, 0, K_SOLID, .2f, -1); sc_c->rad = 10; oflat(); }
+    for (i = 0; i < 3; i++) { o_rowhl[i] = IT(O_ROWHL, i, 2, 0, K_SOLID, .2f, -1); sc_c->rad = 10; oflat(); }
     o_dischl = IT(O_DISCHL, 0, 2, 0, K_SOLID, .34f, -1); sc_c->rad = 10; oflat();
     SPR(O_SBGLOW, 0, 2, 0, .14f, -1); oflat();
     /* build 51: minimise and close, top right as on Windows, in a small glass pill */
@@ -137,12 +136,8 @@ static void sc_build(void) {
     IT(O_DLBG, 0, 1, PG_PLAY, K_SOLID, .42f, -1); sc_c->rad = 2; oflat();
     IT(O_DLFG, 0, 1, PG_PLAY, K_SOLID, .42f, -1); sc_c->rad = 2; oflat();
     SPR(O_TODAY, 0, 1, PG_PLAY, .46f, -1);
-    o_eu = IT(O_EU, 0, 1, PG_PLAY, K_GLASS, .5f, -1); og(22, 1, .38f, .32f); sc_c->psc = 1.02f; sc_c->elas = 1;
-    o_on = IT(O_ON, 0, 1, PG_PLAY, K_GLASS, .56f, -1); og(22, 1, .38f, .32f); sc_c->psc = 1.025f; sc_c->elas = 1;
-    o_fr = IT(O_FR, 0, 1, PG_PLAY, K_GLASS, .62f, -1); og(22, 1, .38f, .32f); sc_c->psc = 1.025f; sc_c->elas = 1;
-    SPR(O_EUTXT, 0, 1, PG_PLAY, .58f, o_eu); sc_c->rise = 4;
-    SPR(O_EURING, 0, 1, PG_PLAY, .62f, o_eu); oflat(); sc_c->ring = 1;
-    SPR(O_RCD, 0, 1, PG_PLAY, .6f, o_eu); sc_c->nosc = 1; sc_c->rise = 4;
+    o_on = IT(O_ON, 0, 1, PG_PLAY, K_GLASS, .5f, -1); og(22, 1, .38f, .32f); sc_c->psc = 1.025f; sc_c->elas = 1;
+    o_fr = IT(O_FR, 0, 1, PG_PLAY, K_GLASS, .56f, -1); og(22, 1, .38f, .32f); sc_c->psc = 1.025f; sc_c->elas = 1;
     SPR(O_ONTXT, 0, 1, PG_PLAY, .62f, o_on); sc_c->rise = 4;
     SPR(O_RLOB, 0, 1, PG_PLAY, .66f, o_on); sc_c->nosc = 1; sc_c->rise = 4;
     SPR(O_RINM, 0, 1, PG_PLAY, .68f, o_on); sc_c->nosc = 1; sc_c->rise = 4;
@@ -157,20 +152,6 @@ static void sc_build(void) {
     SPR(O_NHEAD, 0, 1, PG_NOTES, .2f, p); oflat();
     SPR(O_NBODY, 0, 1, PG_NOTES, .24f, p); oflat(); sc_c->fe = 30;
     IT(O_NSCROLL, 0, 1, PG_NOTES, K_SOLID, .3f, p); sc_c->rad = 1.75f; oflat();
-    /* Servers */
-    SPR(O_STITLE, 0, 1, PG_SRV, .06f, -1);
-    o_eub = IT(O_EUB, 0, 1, PG_SRV, K_GLASS, .12f, -1); og(24, 1, .38f, .34f); sc_c->psc = 1.02f; sc_c->elas = 1;
-    o_nab = IT(O_NAB, 0, 1, PG_SRV, K_GLASS, .18f, -1); og(24, 1, .38f, .34f); sc_c->psc = 1.02f; sc_c->elas = 1;
-    o_stb = IT(O_STB, 0, 1, PG_SRV, K_GLASS, .24f, -1); og(24, 1, .38f, .34f); sc_c->psc = 1.015f; sc_c->elas = 1;
-    SPR(O_EUBTXT, 0, 1, PG_SRV, .2f, o_eub); sc_c->rise = 4;
-    SPR(O_EUBRING, 0, 1, PG_SRV, .24f, o_eub); oflat(); sc_c->ring = 1; sc_c->big = 1;
-    SPR(O_RCDB, 0, 1, PG_SRV, .26f, o_eub); sc_c->nosc = 1; sc_c->rise = 4;
-    SPR(O_NATXT, 0, 1, PG_SRV, .26f, o_nab); sc_c->rise = 4;
-    SPR(O_NARING, 0, 1, PG_SRV, .3f, o_nab); oflat(); sc_c->ring = 1; sc_c->big = 1; sc_c->full = 1;
-    SPR(O_STTXT, 0, 1, PG_SRV, .3f, o_stb); sc_c->rise = 4;
-    SPR(O_RLOB2, 0, 1, PG_SRV, .32f, o_stb); sc_c->nosc = 1; sc_c->rise = 4;
-    SPR(O_RINM2, 0, 1, PG_SRV, .34f, o_stb); sc_c->nosc = 1; sc_c->rise = 4;
-    /* Settings */
     SPR(O_SETTITLE, 0, 1, PG_SET, .06f, -1);
     p = IT(O_SEG, 0, 1, PG_SET, K_GLASS, .1f, -1); og(17, .9f, .35f, .25f); sc_c->sc0 = .86f;
     SPR(O_SEGLBL, 0, 1, PG_SET, .14f, p); oflat();
@@ -235,7 +216,7 @@ static void ob_rect(const ScObj *o, float *r) {
     case O_WINBG: case O_WINSYM: R4(GCR - 80, 14, 80, 28); break;
     case O_WINHL: R4(GCR - 77 + o->sub * 38.5f, 17, 35.5f, 22); break;
     case O_LOGO: R4(16, 36, 180, 44); break;
-    case O_NAV: R4(16, 108, 168, 140); break;
+    case O_NAV: R4(16, 108, 168, 104); break;
     case O_STEAM: R4(16, 526, 176, 58); break;
     case O_DROP: { float q = fminf(fabsf(sp_drop.v) / 900, 1), hh = 32 + q * 8, ww = 168 + q * 6, cy = sp_drop.x + 16; R4(100 - ww / 2, cy - hh / 2, ww, hh); } break;
     case O_HEROGLOW: R4(GCR - 190, -8, 260, 260); break;
@@ -249,29 +230,18 @@ static void ob_rect(const ScObj *o, float *r) {
     case O_DLBG: R4(GCL, 273, 708, 4); break;
     case O_DLFG: R4(GCL, 273, fmaxf(4, 708 * sp_dlP.x), 4); break;
     case O_TODAY: R4(GCL, 282, 300, 28); break;
-    case O_EU: case O_EUTXT: R4(GCL, GY0, 324, 256); break;
-    case O_ON: case O_ONTXT: R4(GCL + 336, GY0, 180, 256); break;
-    case O_FR: case O_FRTXT: R4(GCL + 528, GY0, 180, 256); break;
-    case O_EURING: R4(GCL + 20, GY0 + 58, 128, 128); break;
-    case O_RCD: R4(GCL + 168, GY0 + 86, 150, 44); break;
-    case O_RLOB: R4(GCL + 346, GY0 + 90, 80, 44); break;
-    case O_RINM: R4(GCL + 426, GY0 + 90, 80, 44); break;
-    case O_DOT: R4(GCL + 354, GY0 + 25, 7, 7); break;
-    case O_PULSE: { float s = 7 + 12 * q_ph(); R4(GCL + 357.5f - s / 2, GY0 + 28.5f - s / 2, s, s); } break;
-    case O_NTITLE: case O_STITLE: R4(GCL, 44, 400, 44); break;
+    case O_ON: case O_ONTXT: R4(GCL, GY0, 348, 256); break;
+    case O_FR: case O_FRTXT: R4(GCL + 360, GY0, 348, 256); break;
+    case O_RLOB: R4(GCL + 32, GY0 + 90, 130, 44); break;
+    case O_RINM: R4(GCL + 186, GY0 + 90, 130, 44); break;
+    case O_DOT: R4(GCL + 20, GY0 + 25, 7, 7); break;
+    case O_PULSE: { float s = 7 + 12 * q_ph(); R4(GCL + 23.5f - s / 2, GY0 + 28.5f - s / 2, s, s); } break;
+    case O_NTITLE: R4(GCL, 44, 400, 44); break;
     case O_VCHIP: case O_VCHIPLBL: R4(GCR - 106, 56, 106, 28); break;
     case O_NCARD: R4(GCL, 98, 708, 478); break;
     case O_NHEAD: R4(GCL, 98, 708, 50); break;
     case O_NBODY: R4(GCL + 24, 158 - sp_scr.x, 660, nt_H); break;
     case O_NSCROLL: { float mx = fmaxf(1, nt_H - 410), len = fmaxf(40, 410 * 410 / fmaxf(nt_H, 1)), y = 158 + q_c1(sp_scr.x / mx) * (410 - len); R4(GCR - 11, y, 3.5f, len); } break;
-    case O_EUB: case O_EUBTXT: R4(GCL, 98, 348, 318); break;
-    case O_NAB: case O_NATXT: R4(GCL + 360, 98, 348, 318); break;
-    case O_STB: case O_STTXT: R4(GCL, 428, 708, 148); break;
-    case O_EUBRING: R4(GCL + 88, 120, 172, 172); break;
-    case O_RCDB: R4(GCL + 64, 330, 220, 46); break;
-    case O_NARING: R4(GCL + 448, 120, 172, 172); break;
-    case O_RLOB2: R4(GCL + 24, 484, 180, 50); break;
-    case O_RINM2: R4(GCL + 260, 484, 180, 50); break;
     case O_SETTITLE: R4(GCL, 44, 300, 44); break;
     case O_SEG: case O_SEGLBL: R4(GCR - 210, 52, 210, 34); break;
     case O_SEGSEL: { float q = fminf(fabsf(sp_seg.v) / 600, 1) * 14; R4(sp_seg.x - q / 2, 55, 102 + q, 28); } break;
@@ -314,7 +284,6 @@ static int ob_vis(const ScObj *o) {
     case O_MHL: case O_MKICK: case O_MROW: return m > .5f;
     case O_TOAST: return sp_toast.x > .003f || sp_toast.t > 0;
     case O_TOASTLBL: return sp_toast.x > .003f;
-    case O_RCD: case O_RCDB: return !sc_odd;
     case O_VCHIP: case O_VCHIPLBL: return sc_v.ver != 0;
     case O_CHG: case O_CHGLBL: return sc_v.mode == 2;
     case O_PULSE: return sc_v.on;
@@ -335,8 +304,8 @@ static void ob_tint(const ScObj *o, float *t) {
         } else if (!(sd_go && sd_live)) T4(.62f, .62f, .66f, .45f);
         break;
     case O_DROP: if (liquid_on()) { uint32_t c = action_rgb(); T4((c>>16)/255.f, ((c>>8)&255)/255.f, (c&255)/255.f, .38f); } break;
-    case O_SBG: case O_EU: case O_ON: case O_FR:
-    case O_NCARD: case O_EUB: case O_NAB: case O_STB:
+    case O_SBG: case O_ON: case O_FR:
+    case O_NCARD:
     case O_GC1: case O_GC2: case O_GC: case O_SC: case O_SEG: case O_WINBG:
         if (liquid_on()) T4(.12f,.14f,.19f, o->id == O_SBG ? .18f : .26f);
         else if (ph_style()) T4(.26f, .27f, .30f, o->id == O_SBG ? .32f : .42f);
@@ -414,10 +383,6 @@ static XF ob_xf(const ScObj *o) {
 /* ---- drawing helpers (the concept's canvas helpers) */
 static void dg_kick(const wchar_t *s, float x, float y, float mw, int al) { dg_tx(s, x, y, 650, 11, C_S, al, .55f, mw); }
 static void dg_hair(float x0, float y, float x1) { GgB b = gb_s(C_W(.09f)); dg_re(x0, y, x1 - x0, 1, &b); }
-static void dg_chip(float right, float y, const wchar_t *s, uint32_t col) {
-    float w = MEAS(gw_w(s, 700, 10.5f, .5f)) + 16; GgB b = gb_s(gc(col, .18f));
-    dg_rr(right - w, y, w, 19, 9.5f, &b); dg_tx(s, right - 8, y + 13.4f, 700, 10.5f, gc_mix(col, 0xFFFFFF, .25f, 1), 2, .5f, 0);
-}
 static void dg_avatar(float cx, float cy, float r, uint32_t a, uint32_t b, const wchar_t *ini) {
     GgB g = gb_v(cy - r, cy + r, gc(a, 1), gc(b, 1)), s = gb_s(C_W(.22f));
     dg_ci(cx, cy, r, &g); dg_cis(cx, cy, r, 1, &s); dg_tx(ini, cx, cy + r * .3f, 650, r * .82f, C_W(1), 1, 0, 0);
@@ -481,19 +446,6 @@ static void ro_draw(const ScRoll *R, float w, float h, GgC col) {
         x += cw[i]; }
 }
 
-/* ---- the clock rings: the face's marks and hours by Direct2D, the arc, its glow and the knob by the ring shader */
-static float ring_width(const ScObj *o) {
-    if (ph_style()) return o->big ? 13.f : 11.f;
-    return o->big ? 18.f : 15.f;
-}
-static void ring_params(const ScObj *o, float S, float *p) {
-    float sw = ring_width(o), R = S / 2 - sw / 2 - 4, prog = o->sw.x, h0 = o->full ? 0 : sc_e.hopen, h1 = o->full ? 24 : sc_e.hclose, span;
-    uint32_t col = o->full ? (sc_v.on ? 0x30D158 : sc_v.conn ? 0x8E8E93 : 0xFF453A) : (sc_e.up ? 0x30D158 : 0xFF453A);
-    span = o->full ? 24 : fmodf(fmodf(h1 - h0, 24) + 24, 24); if (span <= 0) span = 24;
-    p[0] = S; p[1] = R; p[2] = sw; p[3] = h0 / 24 * 2 * GPI - GPI / 2; p[4] = span / 24 * 2 * GPI * q_cl(prog, 0, 1.02f);
-    p[5] = sc_e.hnow / 24 * 2 * GPI - GPI / 2; p[6] = q_ss(.9f, 1, prog); p[7] = (float)col;
-}
-
 /* ---- the patch notes: read once each time they change, laid out like the concept's notes */
 static void nt_parse(void) {
     wchar_t *b = NULL, *p; size_t n; float y = 4; int first = 1, blank = 0, head = 0;
@@ -547,15 +499,15 @@ static void ob_paint(ScObj *o, float w, float h) {
         dg_ln(55.25f, 10, 63.25f, 18, 1.3f, &g); dg_ln(63.25f, 10, 55.25f, 18, 1.3f, &g); } break;
     case O_LOGO: { dg_img(&ph_icon, 3, 3, 38, 38, 0);
         dg_tx(L"PSO Phoenix", 50, 21, 650, 14, C_W(1), 0, -.15f, 0); dg_tx(TR(L"Launcher"), 50, 37.5f, 500, 11.5f, C_S, 0, 0, 0); } break;
-    case O_NAV: { static const wchar_t *nm[4] = { L"Play", L"Patch notes", L"Servers", L"Settings" }; static const uint32_t col[4] = { 0x0A84FF, 0xFF9F0A, 0x30D158, 0x8E8E93 };
-        for (int i = 0; i < 4; i++) { float y = i * 36.f; int selected = i == (g_settings ? 3 : g_page);
+    case O_NAV: { static const wchar_t *nm[3] = { L"Play", L"Patch notes", L"Settings" }; static const uint32_t col[3] = { 0x0A84FF, 0xFF9F0A, 0x8E8E93 };
+        for (int i = 0; i < 3; i++) { float y = i * 36.f; int selected = i == (g_settings ? 2 : g_page), gl = GL_PLAY + (i == 2 ? 3 : i);      /* (build 54: no Servers tab, its sign stays unused) */
             GgC ink = C_W(1);
             if (ph_style()) {
                 float ko[2] = { y+5, y+27 };
                 GgC cut = gc(0x202126, 1);
                 ink = selected ? C_W(1) : C_W(.78f);
-                dg_glyph(GL_PLAY+i, 18, y+16, 18, ink, ko, cut, cut);
-            } else dg_tile(7, y+5, 22, col[i], GL_PLAY+i);
+                dg_glyph(gl, 18, y+16, 18, ink, ko, cut, cut);
+            } else dg_tile(7, y+5, 22, col[i], gl);
             dg_tx(TR(nm[i]), 36, y + 20.6f, 500, 13, ink, 0, 0, 126); } } break;
     case O_DISC: { float m = q_c1(sp_menu.x); GgB g = gb_v(5, 27, gc(0x7480FF, 1), gc(0x5865F2, 1)), wt = gb_s(C_W(ph_style() ? .78f : 1));
         dg_geo(1, gl_dc, 18, 16.3f, ph_style() ? 16 : 14, 0, &wt);
@@ -612,61 +564,32 @@ static void ob_paint(ScObj *o, float w, float h) {
         if (r[0]) dg_tx(r, w, 14.5f, 450, 12.5f, ph_style() ? C_S : C_T, 2, 0, 0); } break;
     case O_CHGLBL: dg_tx(TR(L"Change"), w / 2, h / 2 + 4.6f, 600, 12.5f, sc_v.can_change ? C_W(1) : C_T, 1, 0, 0); break;
     case O_TODAY: dg_tx(TR(L"Today"), 0, 21, 650, 17, C_W(1), 0, -.25f, 0); break;
-    case O_EUTXT: dg_kick(TR(L"EU  \x2022  MILAN"), 20, 32, 200, 0); dg_chip(304, 19, TR(sc_e.up ? L"UP" : L"OFF"), sc_e.up ? 0x30D158 : 0xFF453A);
-        if (!sc_odd) dg_tx(TR(sc_e.up ? L"until it closes" : L"until it opens"), 170, 141, 450, 12.5f, C_S, 0, 0, 136);
-        else dg_txw(TR(sc_odd), 170, 104, 600, 13, gc(sc_e.sched ? 0xFF8C82 : 0x7CE495, 1), 136, 17, 4, 0);
-        dg_hair(20, 206, 304); dg_icon(GI_CLOCK, 27, 227.5f, 13, C_T, 2, 0);
-        swprintf(t, 400, TR(L"Open %ls to %ls your time"), sc_e.topen, sc_e.tclose); dg_tx(t, 40, 232, 450, 12, C_S, 0, 0, 264); break;
-    case O_EURING: case O_EUBRING: case O_NARING: { float S = w, sw = ring_width(o), R = S / 2 - sw / 2 - 4; GgB tk = gb_s(C_W(.4f));
-        for (int i = 0; i < 4; i++) { float a = i * GPI / 2 - GPI / 2, r1 = R - sw / 2 - 4, r2 = r1 - (o->big ? 6 : 4);
-            dg_ln(S / 2 + cosf(a) * r1, S / 2 + sinf(a) * r1, S / 2 + cosf(a) * r2, S / 2 + sinf(a) * r2, 1.5f, &tk); }
-        if (o->big) { static const wchar_t *hh[4] = { L"00", L"06", L"12", L"18" };
-            for (int i = 0; i < 4; i++) { float a = i * GPI / 2 - GPI / 2, rn = R - sw / 2 - 20; dg_tx(hh[i], S / 2 + cosf(a) * rn, S / 2 + sinf(a) * rn + 3.6f, 600, 10, C_T, 1, 0, 0); } }
-        if (dg_sig) { float p[8]; ring_params(o, S, p); for (int i = 0; i < 8; i++) dg_hf(p[i]); } } break;
-    case O_RCD: ro_draw(&sc_ro[0], w, h, sc_e.up ? (ph_style() ? gc(0x7CE495, 1) : C_W(1)) : gc(0xFF8C82, 1)); break;
-    case O_RCDB: ro_draw(&sc_ro[1], w, h, sc_e.up ? (ph_style() ? gc(0x7CE495, 1) : C_W(1)) : gc(0xFF8C82, 1)); break;
-    case O_RLOB: ro_draw(&sc_ro[2], w, h, C_W(1)); break;
-    case O_RINM: ro_draw(&sc_ro[3], w, h, C_W(1)); break;
-    case O_RLOB2: ro_draw(&sc_ro[4], w, h, C_W(1)); break;
-    case O_RINM2: ro_draw(&sc_ro[5], w, h, C_W(1)); break;
+    case O_RLOB: ro_draw(&sc_ro[0], w, h, C_W(1)); break;
+    case O_RINM: ro_draw(&sc_ro[1], w, h, C_W(1)); break;
     case O_ONTXT: { const wchar_t *s = TR(sc_v.on ? L"Server online" : sc_v.conn ? L"Connecting..." : L"Server offline"); uint32_t dc = sc_v.on ? 0x30D158 : sc_v.conn ? 0x8E8E93 : 0xFF453A;
         GgC tc = sc_v.on ? gc(0x7CE495, 1) : sc_v.conn ? C_S : gc(0xFF8C82, 1); GgB dv = gb_v3(82, 154, C_W(0), .5f, C_W(.18f), C_W(0)), d = gb_s(gc(dc, 1));
-        float sw = MEAS(gw_w(s, 600, 12.5f, 0)), x = (180 - sw - 12) / 2;
-        dg_kick(TR(L"ONLINE NOW"), 32, 32, 136, 0); dg_re(90, 82, 1, 72, &dv);
-        dg_tx(TR(L"Lobbies"), 50, 152, 450, 12, C_S, 1, 0, 78); dg_tx(TR(INM_LBL), 130, 152, 450, 12, C_S, 1, 0, 78);
+        float sw = MEAS(gw_w(s, 600, 12.5f, 0)), x = (348 - sw - 12) / 2;
+        dg_kick(TR(L"ONLINE NOW"), 34, 32, 290, 0); dg_re(174, 82, 1, 72, &dv);
+        dg_tx(TR(L"Lobbies"), 97, 152, 450, 12.5f, C_S, 1, 0, 146); dg_tx(TR(INM_LBL), 251, 152, 450, 12.5f, C_S, 1, 0, 146);
         dg_ci(x + 3.5f, 227.5f, 3.6f, &d); dg_tx(s, x + 12, 232, 600, 12.5f, tc, 0, 0, 0); } break;
     case O_FRTXT: { static const uint32_t fa[3] = { 0xFFB340, 0xC77DFF, 0x7FDBFF }, fb[3] = { 0xFF7A00, 0x7D3CF0, 0x0A84FF }; int cnt = sd_frn + sd_frmore;
         if (sd_frst == 1 && cnt > 0) swprintf(t, 400, TR(L"FRIENDS IN PSO  \x2022  %d"), cnt); else wcscpy(t, TR(L"FRIENDS IN PSO"));
-        dg_kick(t, 18, 32, 150, 0);
+        dg_kick(t, 20, 32, 308, 0);
         if (sd_frst == 1 && sd_frn > 0) { int n = sd_frn < 3 ? sd_frn : 3, more = cnt - n;
             for (int i = 0; i < n; i++) { float y = 50 + i * 44.f; wchar_t ini[2]; ini[0] = (wchar_t)towupper(sd_fr[i][0]); ini[1] = 0;
-                if (ph_style()) dg_avatar(33, y + 15, 15, 0x44454E, 0x303138, ini);
-                else dg_avatar(33, y + 15, 15, fa[i], fb[i], ini);
-                dg_tx(sd_fr[i], 58, y + 20, 600, 13.5f, C_W(1), 0, 0, 104); }
-            if (more > 0) { swprintf(t, 400, TR(L"+%d more"), more); dg_tx(t, 18, 200, 550, 12.5f, C_S, 0, 0, 150); }
-            dg_tx(TR(L"Playing PSO now"), 18, 232, 450, 12, C_T, 0, 0, 146); }
+                if (ph_style()) dg_avatar(35, y + 15, 15, 0x44454E, 0x303138, ini);
+                else dg_avatar(35, y + 15, 15, fa[i], fb[i], ini);
+                dg_tx(sd_fr[i], 60, y + 20, 600, 13.5f, C_W(1), 0, 0, 268); }
+            if (more > 0) { swprintf(t, 400, TR(L"+%d more"), more); dg_tx(t, 20, 200, 550, 12.5f, C_S, 0, 0, 308); }
+            dg_tx(TR(L"Playing PSO now"), 20, 232, 450, 12, C_T, 0, 0, 308); }
         else { const wchar_t *m = sd_frst == 2 ? L"Open Steam to see your friends" : sd_frst == 3 ? L"Install the game to see your friends" : sd_frst == 4 ? L"Your friends show here when the game is closed" : sd_frst == 0 ? L"Looking..." : L"None of your friends are playing right now";
-            dg_txw(TR(m), 18, 66, 450, 12.5f, C_S, 146, 17, 5, 0); } } break;
+            dg_txw(TR(m), 20, 66, 450, 12.5f, C_S, 308, 17, 5, 0); } } break;
     case O_NTITLE: dg_tx(TR(L"Patch notes"), 0, 33, 700, 26, C_W(1), 0, -.6f, 0); break;
     case O_VCHIPLBL: swprintf(t, 400, TR(L"Version %d"), sc_v.ver); dg_tx(t, w / 2, 18.6f, 600, 12.5f, C_W(1), 1, 0, 0); break;
     case O_NHEAD: dg_kick(TR(L"WHAT'S NEW IN PSO PHOENIX"), 24, 31, 0, 0); dg_hair(20, 47, 688); break;
-    case O_STITLE: dg_tx(TR(L"Servers"), 0, 33, 700, 26, C_W(1), 0, -.6f, 0); break;
-    case O_EUBTXT: dg_chip(328, 18, TR(sc_e.up ? L"UP" : L"OFF"), sc_e.up ? 0x30D158 : 0xFF453A); dg_kick(TR(L"EU  \x2022  MILAN"), 174, 224, 0, 1);
-        if (!sc_odd) dg_tx(TR(sc_e.up ? L"until it closes" : L"until it opens"), 174, 284, 450, 12.5f, C_S, 1, 0, 0);
-        else dg_txw(TR(sc_odd), 24, 252, 600, 13, gc(sc_e.sched ? 0xFF8C82 : 0x7CE495, 1), 300, 17, 3, 1);
-        swprintf(t, 400, TR(L"Open %ls to %ls your time"), sc_e.topen, sc_e.tclose); dg_tx(t, 174, 305, 450, 12, C_T, 1, 0, 310); break;
-    case O_NATXT: if (!sc_v.conn) dg_chip(328, 18, TR(sc_v.on ? L"UP" : L"OFF"), sc_v.on ? 0x30D158 : 0xFF453A);
-        dg_kick(TR(L"NA  \x2022  VIRGINIA"), 174, 224, 0, 1);
-        dg_tx(TR(sc_v.on ? L"Online" : sc_v.conn ? L"Connecting..." : L"Can't reach the server"), 174, 264, 650, 22, sc_v.on ? gc(0x7CE495, 1) : sc_v.conn ? C_S : gc(0xFF8C82, 1), 1, -.3f, 320);
-        dg_tx(TR(L"Open all day"), 174, 286, 450, 12.5f, C_S, 1, 0, 0); break;
-    case O_STTXT: { const wchar_t *k[3] = { L"Lobbies open", INM_LBL, L"Game files" };
-        for (int i = 0; i < 3; i++) dg_tx(TR(k[i]), 24 + i * 236.f, 40, 500, 12.5f, C_S, 0, 0, 200);
-        if (sc_v.ver) swprintf(t, 400, TR(L"Version %d"), sc_v.ver); else wcscpy(t, L"\x2014");
-        dg_tx(t, 496, 98, 650, 24, C_W(1), 0, -.4f, 200);
-        for (int i = 1; i <= 2; i++) { GgB g = gb_v3(24, 124, C_W(0), .5f, C_W(.16f), C_W(0)); dg_re(i * 236.f, 24, 1, 100, &g); } } break;
     case O_SETTITLE: dg_tx(TR(L"Settings"), 0, 33, 700, 26, C_W(1), 0, -.6f, 0); break;
     case O_SEGLBL: { static const wchar_t *nm[2] = { L"General", L"Glass" };
-        for (int i = 0; i < 2; i++) dg_tx(TR(nm[i]), 54 + i * 102.f, 22.4f, 600, 13, sc_page - 3 == i ? C_W(1) : gc(0xEBEBF5, .72f), 1, 0, 92); } break;
+        for (int i = 0; i < 2; i++) dg_tx(TR(nm[i]), 54 + i * 102.f, 22.4f, 600, 13, sc_page - 2 == i ? C_W(1) : gc(0xEBEBF5, .72f), 1, 0, 92); } break;
     case O_KGEN: dg_kick(TR(L"GENERAL"), 0, 12, 0, 0); break;
     case O_GC1TXT: dg_rowtxt(0, 56, ph_style() ? 0x66666F : 0x0A84FF, GI_GLOBE, TR(L"Language"), TR(L"The launcher's language"), 400); dg_hair(54, 56, 708);
         dg_rowtxt(56, 56, ph_style() ? 0x66666F : 0xAF52DE, GI_PALETTE, TR(L"Graphics API"), TR(L"Applies the next time you start Phoenix"), 400); dg_hair(54, 112, 708);
@@ -715,14 +638,14 @@ static void sc_go(int p) {
         n = (o->pg >> p) & 1u; w = old >= 0 && ((o->pg >> old) & 1u);
         if (n && !w) { o->want = 1; o->when = sc_clk + .07 + o->delay * .6; sp_set(&o->ap, o->spr ? .48f : .6f, o->spr ? .92f : .74f); }
         else if (!n && w) { o->want = 0; o->when = sc_clk + o->delay * .1; sp_set(&o->ap, .2f, 1); } }
-    sp_drop.t = 108 + (p < 3 ? p : 3) * 36.f;
-    if (p >= 3) sp_seg.t = GCR - 207 + (p - 3) * 102.f;
+    sp_drop.t = 108 + (p < 2 ? p : 2) * 36.f;
+    if (p >= 2) sp_seg.t = GCR - 207 + (p - 2) * 102.f;
 }
 static void sc_toast_show(const wchar_t *s) { wcsncpy(sc_toast, s, 159); sc_toast[159] = 0; sc_toastW = fmaxf(220, gw_w(sc_toast, 550, 12.5f, 0) + 44); sc_toast_t0 = sc_clk; sp_toast.t = 1; }
 static void sc_sync(void) {
     int tp, i;
-    view_get(&sc_v); eu_now(&sc_e); sc_odd = lo_eu_odd(&sc_e);
-    tp = g_settings ? 3 + (g_setsec == 1) : (g_page >= 0 && g_page <= 2 ? g_page : 0);
+    view_get(&sc_v);
+    tp = g_settings ? 2 + (g_setsec == 1) : (g_page == 1);
     if (sc_page < 0) sc_page = tp; else if (tp != sc_page) sc_go(tp);
     if (sc_menu != !!g_dmenu) { sc_menu = !!g_dmenu; sp_set(&sp_menu, sc_menu ? .52f : .3f, sc_menu ? .7f : .95f); sp_menu.t = sc_menu ? 1.f : 0.f; }
     sp_lang.t = GCR - 204 + (g_lang ? 94 : 0);
@@ -745,7 +668,7 @@ static void sc_sync(void) {
     EnterCriticalSection(&g_frcs); sd_frn = g_fr_n < 8 ? g_fr_n : 8; sd_frmore = g_fr_more; sd_frst = g_fr_state; for (i = 0; i < sd_frn; i++) wcscpy(sd_fr[i], g_fr_names[i]); LeaveCriticalSection(&g_frcs);
     if (g_lobbies < 0) wcscpy(sd_lob, L"\x2014"); else swprintf(sd_lob, 16, L"%d", g_lobbies);
     if (g_players < 0) wcscpy(sd_inm, L"\x2014"); else swprintf(sd_inm, 16, L"%d", g_players);
-    ro_set(&sc_ro[0], sc_e.count); ro_set(&sc_ro[1], sc_e.count); ro_set(&sc_ro[2], sd_lob); ro_set(&sc_ro[3], sd_inm); ro_set(&sc_ro[4], sd_lob); ro_set(&sc_ro[5], sd_inm);
+    ro_set(&sc_ro[0], sd_lob); ro_set(&sc_ro[1], sd_inm);
 }
 
 /* ---- the mouse */
@@ -755,23 +678,22 @@ static int sc_hit(float x, float y, ScHit *H) {
         if (q_in(x, y, rr_, 0)) { memcpy(H->r, rr_, sizeof rr_); H->it = (IT_); H->act = (ACT); H->arg = (ARG); return 1; } } while (0)
     if (sp_menu.x > .8f) { for (i = 0; i < 2; i++) HT(220, 408 + i * 56.f, 240, 52, o_mhl[i], HA_MROW, i); HT(212, 374, 256, 154, -1, HA_ABS, 0); }
     HT(GCR - 40, 0, 64, 46, o_winhl[1], HA_CLOSE, 0); HT(GCR - 80, 8, 40, 38, o_winhl[0], HA_MIN, 0);      /* (close reaches into the window's corner, as on Windows) */
-    for (i = 0; i < 4; i++) HT(16, 108 + i * 36.f, 168, 32, o_rowhl[i], HA_NAV, i);
+    for (i = 0; i < 3; i++) HT(16, 108 + i * 36.f, 168, 32, o_rowhl[i], HA_NAV, i);
     HT(16, 484, 168, 32, o_dischl, HA_DISC, 0);
     if (p == 0) { HT(GCR - 120, 62, 120, 120, o_heroic, HA_CARD, 0); HT(GCL, 151, sp_playW.x, 44, o_play, HA_PLAY, 0);
         for (i=0;i<2;i++) HT(GCL + i * 126.f, 205, 126, 38, -1, HA_DX, i);
         if (sc_v.mode == 2) HT(GCR - 84, 246, 84, 26, o_chg, HA_CHG, 0);
-        HT(GCL, GY0, 324, 256, o_eu, HA_CARD, 0); HT(GCL + 336, GY0, 180, 256, o_on, HA_CARD, 0); HT(GCL + 528, GY0, 180, 256, o_fr, HA_CARD, 0); }
+        HT(GCL, GY0, 348, 256, o_on, HA_CARD, 0); HT(GCL + 360, GY0, 348, 256, o_fr, HA_CARD, 0); }
     if (p == 1 && sc_v.ver) HT(GCR - 106, 56, 106, 28, o_vchip, HA_CARD, 0);
-    if (p == 2) { HT(GCL, 98, 348, 318, o_eub, HA_CARD, 0); HT(GCL + 360, 98, 348, 318, o_nab, HA_CARD, 0); HT(GCL, 428, 708, 148, o_stb, HA_CARD, 0); }
-    if (p >= 3) for (i = 0; i < 2; i++) HT(GCR - 210 + i * 105.f, 52, 105, 34, -1, HA_SEG, i);
-    if (p == 3) for (i = 0; i < 3; i++) HT(GCR - 104, 390 + i * 56.f, 88, 28, o_btn[i], HA_BTN, i);
-    if (p == 4) HT(GCR - 84, 88, 84, 26, o_btn[3], HA_BTN, 3);
+    if (p >= 2) for (i = 0; i < 2; i++) HT(GCR - 210 + i * 105.f, 52, 105, 34, -1, HA_SEG, i);
+    if (p == 2) for (i = 0; i < 3; i++) HT(GCR - 104, 390 + i * 56.f, 88, 28, o_btn[i], HA_BTN, i);
+    if (p == 3) HT(GCR - 84, 88, 84, 26, o_btn[3], HA_BTN, 3);
     for (i = 0; i < 3; i++) if ((sc_tg[i].pg >> p) & 1u) HT(sc_tg[i].x - 8, sc_tg[i].cy - 18, 64, 36, sc_tg[i].kn, HA_TOG, i);
-    if (p == 3) for (i = 0; i < 2; i++) {
+    if (p == 2) for (i = 0; i < 2; i++) {
         HT(GCR - 204 + i * 94.f, 128, 94, 28, -1, HA_LANG, i);
         HT(GCR - 204 + i * 94.f, 184, 94, 28, -1, HA_DX, i);
     }
-    if (p == 4) { for (i = 0; i < 6; i++) HT(GCL + i * 118.f + 8, 126, 102, 88, o_styhl[i], HA_STY, i);
+    if (p == 3) { for (i = 0; i < 6; i++) HT(GCL + i * 118.f + 8, 126, 102, 88, o_styhl[i], HA_STY, i);
         for (i = 0; i < 5; i++) HT(GCR - 290, sc_sl[i].cy - 16, 238, 32, sc_sl[i].kn, HA_SL, i);
         for (i = 0; i < 8; i++) HT(GCR - 224 + i * 26.f, q_rowcy(4) - 14, 26, 28, -1, HA_TINT, i); }
 #undef HT
@@ -780,7 +702,7 @@ static int sc_hit(float x, float y, ScHit *H) {
 static int sc_clickable(const ScHit *h) {
     switch (h->act) {
     case HA_PLAY: return sd_live; case HA_BTN: return q_btn_en(h->arg); case HA_CHG: return sc_v.can_change; case HA_SL: return q_slen(h->arg);
-    case HA_CARD: return h->it != o_eu; case HA_ABS: case HA_NONE: return 0; }
+    case HA_CARD: return 1; case HA_ABS: case HA_NONE: return 0; }
     return 1;
 }
 static void sc_slide(int j, float x) {
@@ -810,7 +732,7 @@ static void sc_move(float x, float y) {
     sc_mx = x; sc_my = y; sc_wake = 1;
     if (!sc_acting) return;
     if (hypotf(x - sc_dx0, y - sc_dy0) > 4) sc_moved = 1;
-    if (sc_act.act == HA_NAV && sc_moved) { sc_navdrag = 1; sp_drop.t = q_cl(y - 16, 108, 216); }
+    if (sc_act.act == HA_NAV && sc_moved) { sc_navdrag = 1; sp_drop.t = q_cl(y - 16, 108, 180); }
     if (sc_act.act == HA_SL) sc_slide(sc_act.arg, x);
     if (sc_act.act == HA_TOG && sc_moved) { ScTog *g = &sc_tg[sc_act.arg]; g->v.t = x > g->x + 24 ? 1.f : 0.f; }
 }
@@ -820,8 +742,8 @@ static void sc_up(HWND h, int cancel) {
     t = sc_act; sc_acting = 0; if (!cancel && GetCapture() == h) ReleaseCapture();
     if (t.it >= 0) sc_o[t.it].prs = 0;
     sc_wake = 1;
-    if (t.act == HA_NAV) { int i = sc_navdrag ? (int)lrintf((sp_drop.t - 108) / 36) : t.arg; i = i < 0 ? 0 : i > 3 ? 3 : i; sc_navdrag = 0;
-        if (!cancel) activate(h, HOT_TAB0 + i); sp_drop.t = 108 + (sc_page < 3 ? sc_page : 3) * 36.f; return; }
+    if (t.act == HA_NAV) { int i = sc_navdrag ? (int)lrintf((sp_drop.t - 108) / 36) : t.arg; i = i < 0 ? 0 : i > 2 ? 2 : i; sc_navdrag = 0;
+        if (!cancel) activate(h, HOT_TAB0 + i); sp_drop.t = 108 + (sc_page < 2 ? sc_page : 2) * 36.f; return; }
     if (t.act == HA_TOG) { ScTog *g = &sc_tg[t.arg]; int cur = q_tog_get(t.arg), nv = sc_moved ? g->v.t > .5f : !cur; g->g.t = 0; if (cancel) nv = cur;
         if (nv != cur) activate(h, t.arg == 0 ? HOT_TOG1 : t.arg == 1 ? HOT_TOG2 : HOT_GGLINT); g->v.t = q_tog_get(t.arg) ? 1.f : 0.f; return; }
     if (t.act == HA_SL) { sc_sl[t.arg].g.t = 0; save_settings(); return; }
@@ -859,7 +781,7 @@ static void sc_wheel(float x, float y, int delta) {
 /* ---- one step of everything that moves; 1 while something still moves */
 /* Keep the latest values even if a digit was halfway through rolling. */
 static void ro_finish_all(void) {
-    for (int k = 0; k < 6; k++) for (int i = 0; i < sc_ro[k].n; i++) {
+    for (int k = 0; k < 2; k++) for (int i = 0; i < sc_ro[k].n; i++) {
         RCell *cell = &sc_ro[k].cl[i];
         if (cell->o) { cell->o = 0; sp_snap(&cell->p); }
     }
@@ -873,7 +795,7 @@ static void sc_snap_all(void) {
     ro_finish_all();
 }
 static int sc_shown(const ScObj *o);
-static int ro_shown(int r) { static const short id[6] = { O_RCD, O_RCDB, O_RLOB, O_RINM, O_RLOB2, O_RINM2 }; for (int i = 0; i < sc_n; i++) if (sc_o[i].id == id[r]) return sc_shown(&sc_o[i]); return 0; }
+static int ro_shown(int r) { static const short id[2] = { O_RLOB, O_RINM }; for (int i = 0; i < sc_n; i++) if (sc_o[i].id == id[r]) return sc_shown(&sc_o[i]); return 0; }
 static int sc_update(float dt) {
     int busy = 0, i, k; ScHit hv; int hov; float hs = dt / 4;
     Sp *misc[] = { &sw_S, &sw_A, &sw_Y, &sp_drop, &sp_seg, &sp_lang, &sp_dx, &sp_menu, &sp_playW, &sp_scr, &sp_toast, &sp_dlA, &sp_dlP,
@@ -899,11 +821,11 @@ static int sc_update(float dt) {
     for (k = 0; k < 4; k++) {
         for (i = 0; i < sc_n; i++) { ScObj *o = &sc_o[i]; sp_step(&o->ap, hs); if (!o->spr) { sp_step(&o->s, hs); sp_step(&o->pr, hs); sp_step(&o->dx, hs); sp_step(&o->dy, hs); } if (o->ring) sp_step(&o->sw, hs); }
         for (i = 0; i < nm; i++) sp_step(misc[i], hs);
-        for (int r = 0; r < 6; r++) for (i = 0; i < sc_ro[r].n; i++) if (sc_ro[r].cl[i].o) sp_step(&sc_ro[r].cl[i].p, hs); }
+        for (int r = 0; r < 2; r++) for (i = 0; i < sc_ro[r].n; i++) if (sc_ro[r].cl[i].o) sp_step(&sc_ro[r].cl[i].p, hs); }
     if (!g_motion) sc_snap_all();
     for (i = 0; i < sc_n; i++) { ScObj *o = &sc_o[i]; busy |= sp_moving(&o->ap); if (!o->spr) { busy |= sp_moving(&o->s) | sp_moving(&o->pr) | sp_moving(&o->dx) | sp_moving(&o->dy); } if (o->ring) busy |= sp_moving(&o->sw); }
     for (i = 0; i < nm; i++) busy |= sp_moving(misc[i]);
-    for (int r = 0; r < 6; r++) { int on = ro_shown(r);                   /* a number on a page that doesn't show doesn't roll: it simply is the new number */
+    for (int r = 0; r < 2; r++) { int on = ro_shown(r);                   /* a number on a page that doesn't show doesn't roll: it simply is the new number */
         for (i = 0; i < sc_ro[r].n; i++) { RCell *c = &sc_ro[r].cl[i]; if (!c->o) continue;
             if (!on) { c->o = 0; c->p.x = c->p.t = 1; c->p.v = 0; } else if (sp_moving(&c->p)) busy = 1; else { c->o = 0; c->p.x = 1; busy = 1; } } }
     if (sc_outro || sc_mini || sc_clk - sc_introT < 3 || liquid_age()<1.f) busy = 1;
@@ -944,15 +866,6 @@ static int d2_begin(int cw, int ch, float bx, float by) {             /* the scr
 }
 static int d2_end(void) { HRESULT hr; ID2D1RenderTarget_PopAxisAlignedClip(gd_rt); hr = ID2D1RenderTarget_EndDraw(gd_rt, NULL, NULL); dg_bx = dg_by = 0; if (hr == D2DERR_RECREATE_TARGET) gg_lost = 1; return SUCCEEDED(hr); }
 static void d2_copy(ID3D11Texture2D *dst, int cw, int ch) { D3D11_BOX b; b.left = 0; b.top = 0; b.front = 0; b.right = (UINT)cw; b.bottom = (UINT)ch; b.back = 1; ID3D11DeviceContext_CopySubresourceRegion(gd_ctx, (ID3D11Resource *)dst, 0, 0, 0, 0, (ID3D11Resource *)gd_scr, 0, &b); }
-static void ring_pass(ScObj *o, float S) {                              /* the arc, its glow and the knob, into the ring's own picture */
-    float p[8], u[20]; uint32_t col; ID3D11ShaderResourceView *none = NULL; const float bf[4] = { 0, 0, 0, 0 };
-    ring_params(o, S, p); col = (uint32_t)p[7];
-    memset(u, 0, sizeof u); u[2] = (float)o->cw; u[3] = (float)o->ch; u[4] = (float)o->cw; u[5] = (float)o->ch; u[6] = 1;
-    u[8] = S; u[9] = p[1]; u[10] = p[2]; u[11] = o->cw / gd_RS; u[12] = p[3]; u[13] = p[4]; u[14] = p[5]; u[15] = p[6];
-    u[16] = ((col >> 16) & 255) / 255.f; u[17] = ((col >> 8) & 255) / 255.f; u[18] = (col & 255) / 255.f; u[19] = ph_style();
-    gd_target(o->rtv, o->cw, o->ch); ID3D11DeviceContext_OMSetBlendState(gd_ctx, gd_bpm, bf, 0xFFFFFFFF);
-    gd_quad(gd_prg, none, u, 5); ID3D11DeviceContext_OMSetBlendState(gd_ctx, NULL, bf, 0xFFFFFFFF);
-}
 static void gd_state(void) {                                            /* everything the passes need, set again after Direct2D has drawn */
     ID3D11SamplerState *ss[2]; ID3D11Buffer *cb[2]; const float bf[4] = { 0, 0, 0, 0 };
     ss[0] = gd_sl; ss[1] = gd_st; cb[0] = gd_cbe; cb[1] = gd_cbs;
@@ -968,7 +881,6 @@ static int ob_raster(ScObj *o, int *rings) {                            /* one p
     if (!o->tex || o->cw != cw || o->ch != ch) { ob_free(o); if (!tex_make(cw, ch, o->ring, &o->tex, &o->srv, &o->rtv)) { ob_free(o); return 0; } o->cw = cw; o->ch = ch; }
     d2_begin(cw, ch, 0, 0); ob_paint(o, r[2], r[3]); if (!d2_end()) return 0;
     d2_copy(o->tex, cw, ch);
-    if (o->ring && o->rtv) { if (!(*rings)++) gd_state(); ring_pass(o, r[2]); }
     ID3D11DeviceContext_GenerateMips(gd_ctx, o->srv); o->sig = o->nsig; o->ver++; return 1;
 }
 static unsigned nt_sig(int k) { dg_h = 2166136261u; dg_hi((int)nt_gen); dg_hi(k); dg_hf(gd_RS); dg_hi(sc_v.empty); dg_hi(sc_v.loading); dg_hi(g_lang); return dg_h | 1u; }

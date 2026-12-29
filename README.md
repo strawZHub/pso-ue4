@@ -7,10 +7,10 @@ This is the source code of the launcher for **PSO Phoenix**, the community versi
 ## Is it safe?
 
 - **Signed:** the launcher carries a code signature. You can see it in Windows with right click > Properties > Digital Signatures.
-- **Scanned:** build 53 had 0 flags from 70 antivirus programs on December 25, 2026: [VirusTotal](https://www.virustotal.com/gui/file/1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647).
+- **Scanned:** build 54 had 0 flags on December 28, 2026: [VirusTotal](https://www.virustotal.com/gui/file/bd690446ca9f9429d65a0092e1437168a3f2fc713429fffbbd9e899d8d9939e4).
 - **Checkable:** [VERIFY.md](VERIFY.md) shows how to compare your download with the published fingerprint.
 - **Your Steam account:** it never asks for your Steam password. It reads your Steam name and play time only on your PC and sends them nowhere.
-- **The warning of builds 51 and 52** was a false alarm. A leftover debug file name (`PSOLauncher.pdb`) set off Bitdefender's detection, which several other programs use too. Build 53 is the same source without it. If your antivirus blocked the launcher, download it again.
+- **The warning of builds 51 and 52** was a false alarm. A leftover debug file name (`PSOLauncher.pdb`) set off Bitdefender's detection, which several other programs use too. Builds since 53 are made without it. If your antivirus blocked the launcher, download it again.
 
 ## Use it
 
@@ -20,7 +20,7 @@ Open the Play tab and press Install or Play. Choose **DX11** or **DX12** below P
 
 | Folder | What it is |
 |---|---|
-| `launcher/` | `PSOLauncher.exe` (**build 53**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder; since build 37: looks to pick from in Settings; since build 39: a seventh look in the style of the game's own menus, which is the standard one; since build 40: it finds out by itself why it can't reach the server and gets around a broken DNS), starts the game, hides while you play and comes back when the game closes. While the game is running, the launcher automatically checks the UDP connection to the EU server. Normal play continues if the check is unavailable. **Download it from [Releases](../../releases).** |
+| `launcher/` | `PSOLauncher.exe` (**build 54**, the one players use): installs and updates the game files from a PSO server (since build 36: Pro Soccer Online 1.6.4 as one game, no add-on, in its own folder; since build 37: looks to pick from in Settings; since build 39: a seventh look in the style of the game's own menus, which is the standard one; since build 40: it finds out by itself why it can't reach the server and gets around a broken DNS), starts the game, hides while you play and comes back when the game closes. While the game is running, the launcher automatically checks the UDP connection to the EU server. Normal play continues if the check is unavailable. **Download it from [Releases](../../releases).** |
 | `addon/` | The **old** add-on (`xinput1_3.dll`) of the earlier PSO UE4 version. **Phoenix doesn't use it.** It stays here for reference, see the end of this page. |
 
 **Not included, on purpose:**
@@ -37,7 +37,7 @@ So nobody has to guess (everything is in `launcher/psolauncher.c`):
 - When Windows itself can't look the server's name up (build 40+), it asks whether it may set this PC's DNS to Cloudflare's `1.1.1.1` so the game can connect too. Only on **Yes**, and after Windows' own permission prompt, Windows' own `netsh` changes the DNS servers of the adapter your internet goes through (`win_safe.h`). Since build 52 the launcher never starts itself as administrator, and it loads DLLs only from Windows' own System32 folder. You can set it back in Windows Settings (DNS server assignment: Automatic).
 - Can update one big game pak in small pieces (build 40+): pieces you already have are copied from your own files, the rest is downloaded, and the result must match the SHA-256 in the signed list. Since build 43 it remembers the result of a full check (`files164.pieces` next to `launcher.log`), so the next update only reads, downloads and writes the part that changed; the whole file's SHA-256 is still worked out and compared first. Since build 44 a long check shows the time left, a stopped check or download goes on where it was after a restart, and a new version published in the middle of a download keeps the pieces that are already there. Old add-on paks (`ProSoccerOnline-WindowsNoEditor_*.pak`, `ZZZ_PSO_3_P.pak`) that the signed list no longer names are removed afterwards.
 - Reads your Steam account name, avatar, Pro Soccer Online play time and achievements from your own Steam folder (`steamstats.h`, read only) to show them in the launcher window ("Your Steam account"), only once Steam is running. It does not sign in to Steam and never asks for a password; none of that is sent anywhere.
-- Starts the game, hides while you play, and checks for updates when the game closes. It can replace itself with a newer launcher build from the server, but only with the exact file (size and SHA-256) named in the signed list.
+- Starts the game, hides while you play, and checks for updates when the game closes. It can replace itself with a newer launcher build from the server, but only with the exact file (size and SHA-256) named in the signed list. When that fails, it says why and offers the download (build 54+).
 - On Linux/Mac (Wine, Proton) it finds the real Steam folder; it recognises Wine by the `HKCU\Software\Wine` registry key Wine creates.
 - Checks `psoac.dll` against the signed file list before starting the game. A missing or damaged copy triggers a repair. If the DLL disappears again, the launcher stops and records the error in `launcher.log`.
 - Draws its window with the graphics card (build 46+): Direct3D 11, its shaders compiled at start with Windows' `d3dcompiler_47.dll` (`gpu_glass.h`, `gpu_scene.h`, `th_loader.h`). Without a usable graphics card it uses Windows' software renderer (WARP), and without that the older drawing. It draws nothing while the window is behind other windows or minimised.

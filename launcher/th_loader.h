@@ -1,10 +1,9 @@
 /* th_loader.h - build 46, the only look: "Loader". PSO Admin's feel, made our own.
- * A compact black and white window: a side bar with the glowing logo tile, four tabs (Play, Patch notes, Servers,
+ * A compact black and white window: a side bar with the glowing logo tile, three tabs (Play, Patch notes,
  * Settings), the Discord tab (its choice opens beside the side bar) and the Steam row; on the right the page. The wall behind
  * everything is the screen behind the window, blurred and darkened (glass, see glass_* in psolauncher.c), with a floodlight
- * and the faint lines of a pitch; the cards are thin white glass on it. One white button. The EU card is a 24-hour clock
- * face: the EU servers' hours (6 AM to 10 PM New York) in the player's own time, a hand at the time now, soft green when EU
- * is up and soft red when it is off. Every word goes through TR() (English, or Turkish when the player picks it). */
+ * and the faint lines of a pitch; the cards are thin white glass on it. One white button.
+ * Every word goes through TR() (English, or Turkish when the player picks it). */
 enum { LO_INK = 0xF0F0F2, LO_DIM = 0x8E8E96, LO_FAINT = 0x5A5A62, LO_SOFT = 0xC4C4CA, LO_BTN = 0xECECEF, LO_DARK = 0x0A0A0B, LO_RED = 0xF43F5E,
        LO_GREEN = 0x30D158, LO_GREEN2 = 0x7CE495, LO_OFF = 0xFF453A, LO_OFF2 = 0xFF8C82, LO_BLURPLE = 0x5865F2, LO_GOLD = 0xD9B45E,
        LO_ST_ON = 0x5DB8D6, LO_ST_GAME = 0x8FBF4A, LO_MENU = 0x0E0E12, AP_BLUE = 0x0A84FF };
@@ -45,44 +44,6 @@ static void lo_fonts(void) {                                             /* buil
 static float lo_px(void) { float l = floorf(DP + 0.25f); return l < 1 ? 1 : l; }
 #define LO_SB 208                                                        /* the side bar's width (design pixels) */
 
-/* ---- the EU servers' hours: 6 AM to 10 PM in New York, shown in the player's own time. New York's offset is worked out
-   here (second Sunday of March to first Sunday of November, at 2 AM there = summer time), so it doesn't depend on Windows
-   knowing that time zone (Wine, old PCs). */
-static __time64_t lo_sunday(int year, int mon, int nth, int hour) {
-    struct tm t; memset(&t, 0, sizeof t); t.tm_year = year - 1900; t.tm_mon = mon; t.tm_mday = 1; t.tm_hour = hour;
-    __time64_t x = _mkgmtime64(&t); struct tm g; _gmtime64_s(&g, &x);
-    t.tm_mday = 1 + (7 - g.tm_wday) % 7 + 7 * (nth - 1); return _mkgmtime64(&t);
-}
-static int lo_ny_off(__time64_t u) {                                     /* hours: -4 in summer time, -5 otherwise */
-    struct tm g; _gmtime64_s(&g, &u); int y = g.tm_year + 1900;
-    return u >= lo_sunday(y, 2, 2, 7) && u < lo_sunday(y, 10, 1, 6) ? -4 : -5;
-}
-static __time64_t lo_ny_at(__time64_t day_local, int hour) {             /* day_local: midnight of a New York day, counted in New York seconds */
-    __time64_t l = day_local + (__time64_t)hour * 3600, u = l + 5 * 3600; u = l - (__time64_t)lo_ny_off(u) * 3600; return l - (__time64_t)lo_ny_off(u) * 3600;
-}
-typedef struct { int up, sched, known, left; float hopen, hclose, hnow; __time64_t open, close; wchar_t topen[32], tclose[32], count[16]; } EuNow;
-static int lo_local_st(__time64_t u, SYSTEMTIME *sl) {
-    ULARGE_INTEGER q; q.QuadPart = ((ULONGLONG)u + 11644473600ULL) * 10000000ULL; FILETIME ft = { q.LowPart, q.HighPart }; SYSTEMTIME su;
-    return FileTimeToSystemTime(&ft, &su) && SystemTimeToTzSpecificLocalTime(NULL, &su, sl);
-}
-static void lo_local_time(__time64_t u, wchar_t *out, int cap) {
-    SYSTEMTIME sl; out[0] = 0; if (!lo_local_st(u, &sl)) return;
-    if (!GetTimeFormatEx(NULL, TIME_NOSECONDS, &sl, NULL, out, cap)) swprintf(out, cap, L"%d:%02d", sl.wHour, sl.wMinute);
-}
-static float lo_local_hour(__time64_t u) { SYSTEMTIME sl; if (!lo_local_st(u, &sl)) return 0; return (float)sl.wHour + (float)sl.wMinute / 60.0f + (float)sl.wSecond / 3600.0f; }
-static void eu_now(EuNow *e) {
-    __time64_t u = _time64(NULL), l = u + (__time64_t)lo_ny_off(u) * 3600, day = (l / 86400) * 86400, target;
-    memset(e, 0, sizeof *e);
-    e->open = lo_ny_at(day, 6); e->close = lo_ny_at(day, 22);
-    e->sched = u >= e->open && u < e->close;
-    e->known = g_eu >= 0; e->up = e->known ? g_eu > 0 : e->sched;
-    if (e->sched) target = e->close; else target = u < e->open ? e->open : lo_ny_at(day + 86400, 6);
-    e->left = (int)(target - u); if (e->left < 0) e->left = 0;
-    swprintf(e->count, 16, L"%02d:%02d:%02d", e->left / 3600, e->left / 60 % 60, e->left % 60);
-    lo_local_time(e->open, e->topen, 32); lo_local_time(e->close, e->tclose, 32);
-    e->hopen = lo_local_hour(e->open); e->hclose = lo_local_hour(e->close); e->hnow = lo_local_hour(u);
-}
-
 /* ---- the layout: side bar, header, the page. Parts (what flies in when the window opens) and where each comes from. */
 static int lo_s1, lo_s2;                                                 /* Settings: where its two cards begin */
 static int lo_gk1, lo_gk2, lo_g1, lo_grh;                                /* build 46d: Settings > Glass: its two headings, where its card begins, its rows' height */
@@ -91,7 +52,7 @@ static void lo_layout(void) {                                           /* build
     int W = L.W, H = L.H, sb = S(LO_SB), cx = sb + S(24), cr = W - S(24), ct = S(64), gap = S(12), bot = H - S(22);
     L.fly = 1; L.setpad = S(2); L.ipad = S(10); L.M = cx; L.tb = ct;
     SetRect(&L.logo, S(25), S(39), S(25) + S(22), S(39) + S(22));
-    for (int i = 0; i < 4; i++) SetRect(&L.tab[i], S(16), S(100) + i * S(36), sb - S(16), S(100) + i * S(36) + S(32));
+    for (int i = 0; i < 3; i++) SetRect(&L.tab[i], S(16), S(100) + i * S(36), sb - S(16), S(100) + i * S(36) + S(32));
     {   int sy = H - S(16) - S(52); SetRect(&L.steam, S(16), sy, sb - S(16), sy + S(52));
         SetRect(&L.bdisc, S(16), sy - S(10) - S(32), sb - S(16), sy - S(10));
         {   int rh = S(54), mh = S(8) + S(30) + rh + S(5) + rh + S(8), mb = L.bdisc.bottom + S(2), mt = mb - mh;      /* the Discord choice: beside the side bar, level with its tab */
@@ -106,10 +67,6 @@ static void lo_layout(void) {                                           /* build
     if (g_page == 1) {                                                   /* the patch notes */
         SetRect(&L.notes, cx, ct, cr, bot); SetRect(&L.ntext, cx + S(22), ct + S(54), cr - S(26), bot - S(16));
         lo_part(2, L.notes, 0, 1);
-    } else if (g_page == 2) {                                            /* the servers */
-        int mid = (cx + cr) / 2, ch = imin(S(320), bot - ct - S(96) - gap);
-        SetRect(&L.eu2, cx, ct, mid - gap / 2, ct + ch); SetRect(&L.na, mid + gap / 2, ct, cr, ct + ch); SetRect(&L.srvrow, cx, ct + ch + gap, cr, imin(bot, ct + ch + gap + S(84)));
-        lo_part(2, L.eu2, 0, 1); lo_part(3, L.na, 0, 1); lo_part(4, L.srvrow, 0, 1);
     } else {                                                             /* Play: the hero (newest update, Play, Patch notes), then Today's widgets */
         int ra = cx + (cr - cx - gap) * 56 / 100, rb = ra + gap, r2 = bot - S(108), r1b = r2 - gap, r1 = r1b - S(136);
         SetRect(&L.play, cx, S(151), cx + S(264), S(195));
@@ -117,11 +74,11 @@ static void lo_layout(void) {                                           /* build
             SetRect(&L.play_dx[i],cx+S(132*i),S(205),cx+S(132*(i+1)),S(243));
         SetRect(&L.status, cx, S(246), cr, S(282));
         SetRect(&L.change, cr - S(92), L.status.top + S(2), cr, L.status.top + S(30));
-        SetRect(&L.eu, cx, r1, ra, r1b); SetRect(&L.server, rb, r1, cr, r1b);
+        SetRect(&L.server, cx, r1, cr, r1b);
         SetRect(&L.friends, cx, r2, ra, bot); SetRect(&L.you, rb, r2, cr, bot);
-        lo_part(2, L.eu, 0, 1); lo_part(3, L.server, 0, 1); lo_part(4, L.friends, 0, 1); lo_part(5, L.you, 0, 1);
-        lo_part(6, rc_make(cx, S(58), cr - cx, S(282) - S(58)), 0, 1);
-        L.dlmask = 1u << 6;
+        lo_part(2, L.server, 0, 1); lo_part(3, L.friends, 0, 1); lo_part(4, L.you, 0, 1);
+        lo_part(5, rc_make(cx, S(58), cr - cx, S(282) - S(58)), 0, 1);
+        L.dlmask = 1u << 5;
     }
     {   int k = L.nparts; L.part[k] = rc_make(sb, ct - S(6), W - sb, H - ct + S(6)); L.norise |= 1u << k; L.nparts = k + 1; }      /* the whole page: only for fading from one page to the next */
     {   int row = S(56), kh = S(24); SetRect(&L.set, cx, ct, cr, bot); L.srow = row;      /* Settings: General (language, graphics API, two switches) and Game files */
@@ -474,8 +431,7 @@ static void lo_backdrop(HDC m, void *G, Surf *s, int phase) {
     sf_fill(s, L.steam.left + S(4), L.steam.top - S(4), L.steam.right - L.steam.left - S(8), (int)lo_px(), 0xFFFFFF, 0.07f);      /* the line over the Steam row */
     if (g_settings && g_drag) return;                                    /* (a Glass slider is held: the page under Settings is hidden, its panes wait) */
     if (g_page == 1) lo_panel(s, L.notes, SF(22), lg_pb, &lg_nb, 12);
-    else if (g_page == 2) { lo_panel(s, L.eu2, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.na, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.srvrow, SF(22), lg_pb, &lg_nb, 12); }
-    else { lo_panel(s, L.eu, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.server, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.friends, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.you, SF(22), lg_pb, &lg_nb, 12); }
+    else { lo_panel(s, L.server, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.friends, SF(22), lg_pb, &lg_nb, 12); lo_panel(s, L.you, SF(22), lg_pb, &lg_nb, 12); }
 }
 
 /* ---- small signs (thin white lines) */
@@ -521,54 +477,7 @@ static void lo_focus(void *G, RECT r, float rad, float a) { if (a > 0.01f) g_rr_
 static void lo_kick(HDC m, void *G, int x, int y, int w, const wchar_t *t) {
     (void)G; text(m, lo_f_kick, CR(LO_DIM), x, y, w, S(14), t, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
-static void lo_kick_c(HDC m, void *G, int x, int y, int w, const wchar_t *t) {      /* ... centred */
-    int tw = text_w(m, lo_f_kick, t); lo_kick(m, G, x + (w - tw) / 2, y, tw + S(4), t);
-}
 /* Up / Off: a small soft pill with a glowing dot; right = its right edge. Returns its left edge */
-static int lo_state_chip(HDC m, void *G, int right, int y, const wchar_t *t, uint32_t col, uint32_t soft) {
-    int sp = S(1), tw = text_w_sp(m, lo_f_chip, t, sp), w = tw + S(30), h = S(22), x = right - w;
-    g_rr(G, (float)x, (float)y, (float)w, (float)h, SF(7), AC(0.12f, col));
-    g_disc(G, (float)x + SF(12), (float)y + h * 0.5f, SF(5.5f), AC(0.22f, col)); g_disc(G, (float)x + SF(12), (float)y + h * 0.5f, SF(3), AC(1, col));
-    gflush(G); text_sp(m, lo_f_chip, CR(soft), x + S(21), y, tw + S(6), h, t, DT_SINGLELINE | DT_VCENTER, sp);
-    return x;
-}
-/* the countdown: every digit in a cell of its own width, so the time doesn't shiver as it counts */
-static int lo_clock_w(HDC m, HFONT f, const wchar_t *t, int *cell, int *colon) {
-    int c = 0; wchar_t d[2] = { 0, 0 }; for (wchar_t k = L'0'; k <= L'9'; k++) { d[0] = k; c = imax(c, text_w(m, f, d)); }
-    *cell = c; *colon = text_w(m, f, L":") + S(2); int w = 0; for (const wchar_t *q = t; *q; q++) w += *q == L':' ? *colon : c; return w;
-}
-static wchar_t lo_roll_old[16], lo_roll_cur[16]; static double lo_roll_t0 = -9;      /* build 46e: a digit that changes rolls, like Apple's numbers */
-static void lo_clock(HDC m, HFONT f, uint32_t col, int x, int y, int h, const wchar_t *t, int center_w) {
-    int cell, colon, w = lo_clock_w(m, f, t, &cell, &colon), n = 0; if (center_w > 0) x += (center_w - w) / 2;
-    if (wcscmp(t, lo_roll_cur)) { if (lo_roll_cur[0] && wcslen(lo_roll_cur) == wcslen(t)) { wcscpy(lo_roll_old, lo_roll_cur); lo_roll_t0 = now_s(); } else lo_roll_old[0] = 0;
-        wcsncpy(lo_roll_cur, t, 15); lo_roll_cur[15] = 0; }
-    float p = g_motion && lo_roll_old[0] ? (float)((now_s() - lo_roll_t0) / 0.42) : 1; p = p < 0 ? 0 : p > 1 ? 1 : p; float e = ease_back(p);
-    for (const wchar_t *q = t; *q; q++, n++) { wchar_t d[2] = { *q, 0 }; int cw = *q == L':' ? colon : cell;
-        if (p < 1 && n < 15 && lo_roll_old[n] && lo_roll_old[n] != *q) { wchar_t o2[2] = { lo_roll_old[n], 0 }; int up = (int)((float)h * 0.62f * e), in = (int)((float)h * 0.62f * (1 - e));
-            int sv = SaveDC(m); IntersectClipRect(m, x - S(1), y + S(3), x + cw + S(1), y + h - S(3));
-            text(m, f, CR(col), x, y - up, cw, h, o2, DT_CENTER | DT_SINGLELINE | DT_VCENTER); text(m, f, CR(col), x, y + in, cw, h, d, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-            RestoreDC(m, sv); }
-        else text(m, f, CR(col), x, y, cw, h, d, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        x += cw; }
-}
-
-/* ---- the 24-hour clock face: midnight at the top, the hours EU is open as a band (in the player's own time), a hand at now */
-static void lo_dial(HDC m, void *G, float cx, float cy, float r, float h0, float h1, float hn, int up, int sched, uint32_t col, int big) {      /* build 46e: an Activity ring - EU's hours as a thick arc on its own faint track, a white dot at now */
-    float band = WALL_EMBER >= WALL_OBSIDIAN ? (big ? SF(12) : SF(9)) : big ? SF(15) : SF(12), rb = r - band * 0.5f - SF(2), d = h1 - h0; (void)sched;
-    if (d <= 0) d += 24.0f; if (d > 24.0f) d = 24.0f;
-    g_ring(G, cx, cy, rb, AC(0.20f, col), band);                         /* the whole day: the track */
-    {   float a0 = h0 / 24.0f * 360.0f - 90.0f, sw = d / 24.0f * 360.0f;
-        g_arc(G, cx, cy, rb, a0, sw, AC(WALL_EMBER >= WALL_OBSIDIAN ? .065f : up ? 0.22f : 0.10f, col), band + SF(7), 1);      /* its glow */
-        g_arc(G, cx, cy, rb, a0, sw, AC(up ? 1.0f : 0.70f, col), band, 1); }
-    for (int i = 0; i < 4; i++) { float a = (float)i * 1.5707963f - 1.5707963f, ca = cosf(a), sa = sinf(a), ro = rb - band * 0.5f - SF(4), ri = ro - SF(4);      /* the quarters, inside */
-        g_seg(G, cx + ca * ri, cy + sa * ri, cx + ca * ro, cy + sa * ro, AC(0.45f, 0xFFFFFF), SF(1.4f), 1); }
-    if (big) { static const wchar_t *qn[4] = { L"00", L"06", L"12", L"18" }; float rn = rb - band * 0.5f - SF(17); gflush(G);
-        for (int i = 0; i < 4; i++) { float a = (float)i * 1.5707963f - 1.5707963f; int tx = (int)(cx + cosf(a) * rn), ty = (int)(cy + sinf(a) * rn);
-            text(m, lo_f_dial, CR(LO_DIM), tx - S(12), ty - S(7), S(24), S(14), qn[i], DT_CENTER | DT_VCENTER | DT_SINGLELINE); } }
-    {   float a = hn / 24.0f * 6.2831853f - 1.5707963f, px = cx + cosf(a) * rb, py = cy + sinf(a) * rb;      /* now: a white dot riding the ring */
-        g_disc(G, px, py + SF(1), band * 0.5f + SF(1), AC(0.35f, 0x000000)); g_disc(G, px, py, band * 0.5f - SF(1.5f), AC(1, 0xFFFFFF)); }
-}
-
 /* ---- the side bar and the header */
 static void lo_navitem(HDC m, void *G, RECT r, int id, int icon, const wchar_t *label, int sel, int ext) {      /* build 46e: a Mac side bar row - blue sign, white name */
     float hot = av_hot[id], dn = av_dn[id], x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), ix = x + SF(18), iy = y + h * 0.5f;
@@ -592,17 +501,17 @@ static void lo_winbtn(void *G, RECT r, int id, int kind) {              /* build
 }
 static float av_sely = -1, av_selv;                                       /* build 46e: the side bar's highlight glides on a spring (anim_step) */
 static void lo_sidebar(HDC m, void *G, Surf *s, const View *v) {
-    static const wchar_t *names[4] = { L"Play", L"Patch notes", L"Servers", L"Settings" };
+    static const wchar_t *names[3] = { L"Play", L"Patch notes", L"Settings" };
     EnterCriticalSection(&g_imgcs); if (ph_icon) img_alpha(G, ph_icon, L.logo.left, L.logo.top, L.logo.right - L.logo.left, L.logo.bottom - L.logo.top, 1.0f); LeaveCriticalSection(&g_imgcs);
     gflush(G);
     text(m, lo_f_brand, CR(0xFFFFFF), S(62), S(34), S(130), S(18), L"PSO Phoenix", DT_SINGLELINE | DT_VCENTER);
     text(m, lo_f_brand2, CR(LO_DIM), S(62), S(52), S(130), S(14), TR(L"Launcher"), DT_SINGLELINE | DT_VCENTER);
-    if (g_page >= 0 && g_page < 4) {                                     /* the highlight: grey; while it glides it lifts into clear glass, a little bigger */
+    if (g_page >= 0 && g_page < 3) {                                     /* the highlight: grey; while it glides it lifts into clear glass, a little bigger */
         RECT tb = L.tab[g_page]; float ty = av_sely < 0 ? (float)tb.top : av_sely, sp = fabsf(av_selv), lift = lg_cl01(sp / SF(420)), st = fminf(sp * 0.02f, SF(10));
         float x = (float)tb.left - lift * SF(3), y = ty - st * 0.5f - lift * SF(2), w = (float)(tb.right - tb.left) + lift * SF(6), h = (float)(tb.bottom - tb.top) + st + lift * SF(4);
         g_rr(G, x, y, w, h, SF(10), AC(0.13f * (1 - 0.7f * lift), 0xFFFFFF)); gflush(G);
         if (lift > 0.02f) lg_panel(s, x, y, w, h, SF(10) + lift * SF(4), -0.05f, lift); }
-    for (int i = 0; i < 4; i++) lo_navitem(m, G, L.tab[i], HOT_TAB0 + i, i, TR(names[i]), g_page == i, 0);
+    for (int i = 0; i < 3; i++) lo_navitem(m, G, L.tab[i], HOT_TAB0 + i, i == 2 ? 3 : i, TR(names[i]), g_page == i, 0);
     lo_navitem(m, G, L.bdisc, HOT_DISC, 4, L"Discord", 0, 2);
     {   RECT c = L.steam; int av = S(32), ax = c.left + S(6), ay = (c.top + c.bottom - av) / 2, tx = ax + av + S(12), tw = c.right - S(6) - tx, mid = (c.top + c.bottom) / 2;
         float acx = (float)ax + av * 0.5f, acy = (float)ay + av * 0.5f;
@@ -628,22 +537,19 @@ static void lo_sidebar(HDC m, void *G, Surf *s, const View *v) {
     }
 }
 static void lo_header(HDC m, void *G, const View *v) {                 /* build 46e: the page's name in the toolbar, like a Mac window's title */
-    static const wchar_t *titles[4] = { L"Play", L"Patch notes", L"Servers", L"Settings" };
+    static const wchar_t *titles[3] = { L"Play", L"Patch notes", L"Settings" };
     (void)v;
     {   float x = (float)L.bmin.left, y = (float)L.bmin.top, w = (float)(L.bclose.right - L.bmin.left), h = (float)(L.bmin.bottom - L.bmin.top);
         g_rr(G, x, y, w, h, h * 0.5f, AC(0.10f, 0xFFFFFF)); g_rr_line(G, x, y, w, h, h * 0.5f, AC(0.18f, 0xFFFFFF), lo_px()); }
     lo_winbtn(G, L.bmin, HOT_MIN, 1); lo_winbtn(G, L.bclose, HOT_CLOSE, 2);
     gflush(G);
-    text(m, lo_f_title, CR(0xFFFFFF), L.title.left, L.title.top, L.title.right - L.title.left, L.title.bottom - L.title.top, TR(titles[g_page & 3]), DT_SINGLELINE | DT_VCENTER);
-    if (g_page == 3) { const wchar_t *nm[2] = { TR(L"General"), TR(L"Glass") }; lo_seg2(m, G, L.secseg, nm, g_setsec ? 1 : 0, HOT_SEC0); }      /* build 46d */
+    text(m, lo_f_title, CR(0xFFFFFF), L.title.left, L.title.top, L.title.right - L.title.left, L.title.bottom - L.title.top, TR(titles[g_page >= 0 && g_page < 3 ? g_page : 0]), DT_SINGLELINE | DT_VCENTER);
+    if (g_page == 2) { const wchar_t *nm[2] = { TR(L"General"), TR(L"Glass") }; lo_seg2(m, G, L.secseg, nm, g_setsec ? 1 : 0, HOT_SEC0); }      /* build 46d */
 }
 static void lo_kv(HDC m, int x, int y, int w, const wchar_t *k, const wchar_t *v) {
     text(m, lo_f_small, CR(LO_DIM), x, y, w, S(20), k, DT_SINGLELINE | DT_VCENTER);
     text(m, lo_f_val, CR(LO_INK), x, y, w, S(20), v, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
 }
-/* the EU card's words: what it is doing (a countdown when it keeps to its hours) and the hours in the player's own time */
-static const wchar_t *lo_eu_odd(const EuNow *e) { return e->sched && !e->up ? L"Not answering right now" : !e->sched && e->up ? L"Open now, outside its usual hours" : NULL; }
-
 /* ---- the Play page */
 static int lo_busy_on; static float lo_ic_x, lo_ic_y; static DWORD lo_ic_col; static RECT lo_bar; static int lo_bar_on;
 static void lo_playbtn(HDC m, void *G, Surf *s, const View *v) {
@@ -688,18 +594,6 @@ static void lo_status(HDC m, void *G, const View *v) {
         if (v->mode == 1) { g_rr(G, (float)r.left, (float)by, (float)w, (float)bh, (float)bh * 0.5f, AC(0.14f, 0xFFFFFF)); SetRect(&lo_bar, r.left, by, r.right, by + bh); lo_bar_on = 1; } }
 }
 static void lo_play_page(HDC m, void *G, Surf *s, const View *v, const RECT *clip) {
-    EuNow e; eu_now(&e);
-    if (hits(&L.eu, clip)) {                                             /* the EU card: the clock face, Up or Off, the countdown, the hours */
-        RECT c = L.eu; float r = SF(52), cx = (float)c.left + SF(20) + r, cy = (float)(c.top + c.bottom) * 0.5f; uint32_t col = e.up ? LO_GREEN : LO_OFF;
-        lo_dial(m, G, cx, cy, r, e.hopen, e.hclose, e.hnow, e.up, e.sched, col, 0);
-        int tx = (int)(cx + r) + S(22), right = c.right - S(14), tw = right - tx; wchar_t t[128]; const wchar_t *odd = lo_eu_odd(&e);
-        int chx = lo_state_chip(m, G, right, c.top + S(14), TR(e.up ? L"UP" : L"OFF"), col, e.up ? LO_GREEN2 : LO_OFF2);
-        lo_kick(m, G, tx, c.top + S(18), chx - S(8) - tx, TR(L"EU  \x2022  MILAN"));
-        if (!odd) { lo_clock(m, lo_f_cd, e.up ? (WALL_EMBER >= WALL_OBSIDIAN ? LO_GREEN2 : LO_INK) : LO_OFF2, tx, c.top + S(42), S(34), e.count, 0);
-            text(m, lo_f_small, CR(LO_DIM), tx, c.top + S(76), tw, S(16), TR(e.up ? L"until it closes" : L"until it opens"), DT_SINGLELINE | DT_END_ELLIPSIS); }
-        else text(m, lo_f_row, CR(e.sched ? LO_OFF2 : LO_GREEN2), tx, c.top + S(44), tw, S(44), TR(odd), DT_WORDBREAK | DT_END_ELLIPSIS);
-        swprintf(t, 128, TR(L"Open %ls to %ls your time"), e.topen, e.tclose);
-        text(m, lo_f_small, CR(LO_SOFT), tx, c.top + S(102), tw, S(16), t, DT_SINGLELINE | DT_END_ELLIPSIS); }
     if (hits(&L.server, clip)) {                                         /* online now: two numbers like a scoreboard */
         RECT c = L.server; int x = c.left + S(16), w = c.right - c.left - S(32), half = w / 2, ny = c.top + S(40);
         lo_kick(m, G, x, c.top + S(18), w, TR(L"ONLINE NOW"));
@@ -741,7 +635,7 @@ static void lo_play_page(HDC m, void *G, Surf *s, const View *v, const RECT *cli
             text(m, lo_f_kick, CR(0xDADAE0), hr.left, S(60), hr.right - hr.left, S(16), TR(L"LATEST UPDATE"), DT_SINGLELINE | DT_VCENTER);
             text(m, lo_f_hero, CR(0xFFFFFF), hr.left, S(76), hr.right - hr.left, S(42), L"PSO Phoenix", DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             text(m, lo_f_hsub, CR(0xE4E4EA), hr.left, S(119), hr.right - hr.left, S(22), sub, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS); } }
-    {   RECT tr = rc_make(L.M, L.eu.top - S(32), S(240), S(26)); if (hits(&tr, clip)) { gflush(G); text(m, lo_f_h2, CR(0xFFFFFF), tr.left, tr.top, tr.right - tr.left, tr.bottom - tr.top, TR(L"Today"), DT_SINGLELINE | DT_VCENTER); } }
+    {   RECT tr = rc_make(L.M, L.server.top - S(32), S(240), S(26)); if (hits(&tr, clip)) { gflush(G); text(m, lo_f_h2, CR(0xFFFFFF), tr.left, tr.top, tr.right - tr.left, tr.bottom - tr.top, TR(L"Today"), DT_SINGLELINE | DT_VCENTER); } }
     RECT api={L.play.left,L.play_dx[0].top,L.play.right,L.play_dx[0].bottom};
     if (hits(&api,clip)) {
         int width=api.right-api.left, height=api.bottom-api.top;
@@ -785,42 +679,6 @@ static void lo_notes_page(HDC m, void *G, Surf *s, const View *v) {
         if (notes_thumb(maxs, b.top, bh, S(28), &pos, &len)) sf_rr(s, (float)(n.right - S(11)), (float)pos, SF(3), (float)len, SF(1.5f), 0xFFFFFF, 0.13f + 0.30f * av_thumb); }
 }
 
-/* ---- the Servers page: EU and NA, each a clock face; the numbers under them */
-static void lo_servers_page(HDC m, void *G, const View *v, const RECT *clip) {
-    EuNow e; eu_now(&e);
-    if (hits(&L.eu2, clip)) {
-        RECT c = L.eu2; int w = c.right - c.left; float r = fminf(SF(68), (float)(c.bottom - c.top) * 0.24f), cx = (float)(c.left + c.right) * 0.5f, cy = (float)c.top + SF(24) + r;
-        uint32_t col = e.up ? LO_GREEN : LO_OFF; const wchar_t *odd = lo_eu_odd(&e); wchar_t t[128];
-        lo_dial(m, G, cx, cy, r, e.hopen, e.hclose, e.hnow, e.up, e.sched, col, 1);
-        lo_state_chip(m, G, c.right - S(14), c.top + S(14), TR(e.up ? L"UP" : L"OFF"), col, e.up ? LO_GREEN2 : LO_OFF2);
-        {   int y = (int)(cy + r) + S(16);
-            lo_kick_c(m, G, c.left, y, w, TR(L"EU  \x2022  MILAN"));
-            if (!odd) { lo_clock(m, lo_f_cdb, e.up ? (WALL_EMBER >= WALL_OBSIDIAN ? LO_GREEN2 : LO_INK) : LO_OFF2, c.left, y + S(20), S(40), e.count, w);
-                text(m, lo_f_small, CR(LO_DIM), c.left + S(16), y + S(60), w - S(32), S(16), TR(e.up ? L"until it closes" : L"until it opens"), DT_CENTER | DT_SINGLELINE); }
-            else text(m, lo_f_row, CR(e.sched ? LO_OFF2 : LO_GREEN2), c.left + S(16), y + S(30), w - S(32), S(40), TR(odd), DT_CENTER | DT_WORDBREAK);
-            swprintf(t, 128, TR(L"Open %ls to %ls your time"), e.topen, e.tclose);
-            text(m, lo_f_small, CR(LO_SOFT), c.left + S(16), y + S(80), w - S(32), S(16), t, DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS); } }
-    if (hits(&L.na, clip)) {
-        RECT c = L.na; int w = c.right - c.left; float r = fminf(SF(68), (float)(c.bottom - c.top) * 0.24f), cx = (float)(c.left + c.right) * 0.5f, cy = (float)c.top + SF(24) + r;
-        uint32_t col = v->on ? LO_GREEN : v->conn ? LO_DIM : LO_OFF;
-        lo_dial(m, G, cx, cy, r, 0, 24, e.hnow, v->on, 0, col, 1);
-        if (!v->conn) lo_state_chip(m, G, c.right - S(14), c.top + S(14), TR(v->on ? L"UP" : L"OFF"), col, v->on ? LO_GREEN2 : LO_OFF2);
-        {   int y = (int)(cy + r) + S(16);
-            lo_kick_c(m, G, c.left, y, w, TR(L"NA  \x2022  VIRGINIA"));
-            gflush(G);
-            text(m, lo_f_h2, CR(v->on ? LO_GREEN2 : v->conn ? LO_SOFT : LO_OFF2), c.left + S(16), y + S(24), w - S(32), S(32), TR(v->on ? L"Online" : v->conn ? L"Connecting..." : L"Can't reach the server"), DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            text(m, lo_f_small, CR(LO_DIM), c.left + S(16), y + S(60), w - S(32), S(16), TR(L"Open all day"), DT_CENTER | DT_SINGLELINE); } }
-    if (hits(&L.srvrow, clip)) {
-        RECT c = L.srvrow; int w3 = (c.right - c.left) / 3;
-        const wchar_t *k[3] = { L"Lobbies open", INM_LBL, L"Game files" }; wchar_t vv[3][32];
-        wcscpy(vv[0], v->num[0]); wcscpy(vv[1], v->num[1]); if (v->ver) swprintf(vv[2], 32, TR(L"Version %d"), v->ver); else wcscpy(vv[2], L"\x2014");
-        for (int i = 0; i < 3; i++) { int x = c.left + i * w3 + S(18);
-            if (i) { void *p = rrp((float)(c.left + i * w3), (float)(c.top + S(16)), lo_px(), (float)(c.bottom - c.top - S(32)), 0); g_fill_v(G, p, (float)(c.top + S(16)), (float)(c.bottom - S(16)), AC(0.02f, 0xFFFFFF), AC(0.16f, 0xFFFFFF)); GdipDeletePath(p); }
-            gflush(G);
-            text(m, lo_f_small, CR(LO_DIM), x, c.top + S(18), w3 - S(30), S(16), TR(k[i]), DT_SINGLELINE);
-            text(m, i < 2 ? lo_f_num : lo_f_h2, CR(LO_INK), x, c.top + S(36), w3 - S(30), S(32), vv[i], DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS); } }
-}
-
 /* ---- the Discord choice: its own small glass panel beside the side bar */
 static void lo_dmenu(HDC m, void *G, Surf *s) {
     static const wchar_t *nm[2] = { L"PSO Phoenix", L"Ballers League" }, *sub[2] = { L"Official community", L"League community" };
@@ -853,7 +711,6 @@ static void lo_paint(HDC m, void *G, Surf *s, const RECT *clip) {
     if (hits(&L.part[0], clip)) lo_sidebar(m, G, s, &v);
     if (hits(&L.part[1], clip)) lo_header(m, G, &v);
     if (g_page == 1) lo_notes_page(m, G, s, &v);
-    else if (g_page == 2) lo_servers_page(m, G, &v, clip);
     else lo_play_page(m, G, s, &v, clip);
     {   RECT g = rc_grow(L.dmenu, S(24), S(24)); if (hits(&g, clip)) lo_dmenu(m, G, s); }      /* (on top of everything) */
 }

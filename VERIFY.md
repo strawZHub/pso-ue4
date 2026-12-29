@@ -12,19 +12,21 @@ certutil -hashfile PSOLauncher.exe SHA256
 
 If the hash matches the one listed here (and on the release), your file is exactly the published one.
 
-## Launcher - build 53 (current)
+## Launcher - build 54 (current)
 
 ```
-SHA256:  1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647
-file:    PSOLauncher.exe  (4,341,544 bytes, code-signed)
+SHA256:  bd690446ca9f9429d65a0092e1437168a3f2fc713429fffbbd9e899d8d9939e4
+file:    PSOLauncher.exe  (4,319,528 bytes, code-signed)
 built from: launcher/ at this commit + the launcher's pictures (art.h, gpu_icon.h, app.ico)
 compiler: ziglang 0.17.1
 ```
 
-VirusTotal: [0 of 70](https://www.virustotal.com/gui/file/1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647) on December 25, 2026.
+VirusTotal: [0 flags](https://www.virustotal.com/gui/file/bd690446ca9f9429d65a0092e1437168a3f2fc713429fffbbd9e899d8d9939e4) on December 28, 2026.
 
-Build 53 is the same source as build 52, linked without debug information (`-s`). Since build 52 the launcher keeps everything in one folder, shows why Windows did not start the game, never runs as administrator and removes game files a newer list no longer names. Like build 51 it is only for PSO Phoenix. The PSO UE4 switch is gone, and minimize and close are at the top right. A file list that arrives cut off is downloaded again. It keeps the EU connection check and the saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
+Build 54 has no server cards, opening hours or Servers tab any more, and when it cannot update itself it says why, offers the download and tries again. Like build 53 it is linked without debug information (`-s`). Since build 52 the launcher keeps everything in one folder, shows why Windows did not start the game, never runs as administrator and removes game files a newer list no longer names. Like build 51 it is only for PSO Phoenix. The PSO UE4 switch is gone, and minimize and close are at the top right. A file list that arrives cut off is downloaded again. It keeps the EU connection check and the saved DX11 or DX12 selection. Both options start the same Phoenix game executable. The launcher verifies the Phoenix client and performs the one-time team reset. It checks and repairs `psoac.dll` before play. It trusts only the server owner's key (strawZ, fingerprint 06A6 D22A 465F 22A1); see README, "Security".
 The exe carries a code signature with a time stamp (Windows: Properties > Digital Signatures), so a build of your own from this source always has another hash than the published file.
+Build 53 was the same source as build 52, linked without debug information. SHA-256 `1e9cab6808a641f54daf5a956e659c4409449221c8ad5e4fa30a0c433bd63647`, 4,341,544 bytes, code-signed.
+
 Build 52 was the first one with everything in one folder. SHA-256 `1ebcf60905b6675b9d4ba27c1ca53666f46e430c6c826badfb35de09ac75ff6f`, 4,556,584 bytes, code-signed.
 
 Build 51 was the first one only for PSO Phoenix. SHA-256 `1afa11a319c5319e826b75d827e7565a1cb177a585b006575c1bf9c411c3ec15`, 4,538,144 bytes, code-signed.
